@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { allocateGheeButter, getGheeAvailableButter, getGheeButterSources } from './gheeButterAllocation';
+import { allocateGheeButter, getGheeAvailableButter, getGheeButterSources, hasRecordedDirectButterOutput } from './gheeButterAllocation';
 
 describe('allocateGheeButter', () => {
+  it('recognizes saved butter output even when a stale stage says churning', () => {
+    const saved = { type: 'Butter', status: 'churning', butterOutput: 24.2 };
+    expect(hasRecordedDirectButterOutput(saved)).toBe(true);
+    expect(hasRecordedDirectButterOutput({ ...saved, status: 'scheduled', butterOutput: 0 })).toBe(false);
+    expect(hasRecordedDirectButterOutput({ ...saved, blendedPoolId: 'blend' })).toBe(false);
+    expect(getGheeButterSources([{ ...saved, id: 'round', milkLotId: '241126', remainingBalance: 24.2 }], 'milk:241126'))
+      .toHaveLength(1);
+  });
   it.each([NaN, Infinity, -Infinity, -1, 0])('rejects invalid butter input %s without touching source records', input => {
     const source = Object.freeze([{ id: 'source', remainingBalance: 287.7 }]);
     expect(() => allocateGheeButter(input, [...source])).toThrow('finite positive');

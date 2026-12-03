@@ -14,6 +14,7 @@ import { ButterPackingActions } from '../components/ButterPackingActions';
 import { ButterPoolLossAction } from '../components/ButterPoolLossAction';
 import { butterLossRecords, butterLossReasonLabels } from '../lib/butterLoss';
 import { getPendingGheeButter, type ButterOutputRequest } from '../lib/lateButterReconciliation';
+import { hasRecordedDirectButterOutput } from '../lib/gheeButterAllocation';
 
 type ButterStatus = 
   | 'scheduled'
@@ -68,7 +69,6 @@ type ButterPoolView = {
   availableBalance: number;
 };
 
-const directButterStatuses = ['churned', 'packed_as_pubb'];
 const blendedButterStatuses = ['pubbb_pool', 'psbbb_pool', 'bb05_pool'];
 
 export default function ButterTab({ selectedMilkLotId }: { selectedMilkLotId: string }) {
@@ -192,7 +192,7 @@ export default function ButterTab({ selectedMilkLotId }: { selectedMilkLotId: st
   // consume aggregated pools for a milk lot / purchased-cream lot.
   const directPoolMap = new Map<string, ProductionRound[]>();
   butterRounds
-    .filter(round => directButterStatuses.includes(round.status) && (round.butterOutput || 0) > 0)
+    .filter(hasRecordedDirectButterOutput)
     .forEach(round => {
       const sourceKey = round.creamSource === 'internal'
         ? `direct:internal:${round.milkLotId}`
@@ -688,6 +688,10 @@ export default function ButterTab({ selectedMilkLotId }: { selectedMilkLotId: st
   const getActionButtons = (round: any) => {
     const buttons = [];
 
+    if (hasRecordedDirectButterOutput(round) && ['scheduled', 'churning'].includes(round.status)) {
+      return [<span key="output_saved" className="rounded bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-900">Output recorded · {round.butterOutput.toFixed(2)} kg</span>];
+    }
+
     if (round.status === 'scheduled') {
       buttons.push(
         <button
@@ -1012,6 +1016,9 @@ export default function ButterTab({ selectedMilkLotId }: { selectedMilkLotId: st
                           <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium text-white ${butterStatusColors[round.status as ButterStatus]}`}>
                             {butterStatusLabels[round.status as ButterStatus]}
                           </span>
+                          {hasRecordedDirectButterOutput(round) && ['scheduled', 'churning'].includes(round.status) && (
+                            <div className="mt-1 text-[11px] font-semibold text-amber-800">Output saved; stage needs review</div>
+                          )}
                         </td>
                         <td className="px-4 py-3 text-slate-600 text-xs">{Math.max(0, round.actualInput ?? round.plannedInput ?? 0).toFixed(2)} kg</td>
                         <td className="px-4 py-3 text-slate-600 text-xs">{Math.max(0, round.butterOutput || 0).toFixed(2)} kg</td>

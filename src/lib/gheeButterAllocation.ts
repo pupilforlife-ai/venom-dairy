@@ -26,13 +26,18 @@ interface GheeButterSource extends ButterSourceBalance {
   butterOverdrawKg?: number;
 }
 
+/** A saved output is the source record, even if a stale client rewrote its stage. */
+export function hasRecordedDirectButterOutput(round: Pick<GheeButterSource, 'type' | 'status' | 'blendedPoolId' | 'butterOutput'>): boolean {
+  return round.type === 'Butter' && !round.blendedPoolId
+    && !['cancelled', 'spoiled', 'discarded'].includes(round.status)
+    && Number.isFinite(round.butterOutput) && (round.butterOutput || 0) > 0;
+}
+
 /** Ghee consumes pure churned butter, never replacer/salt-containing blends. */
 export function getGheeButterSources<T extends GheeButterSource>(rounds: T[], source: string): T[] {
   const [kind, id] = source.split(':', 2);
   if (!id || (kind !== 'milk' && kind !== 'cream')) return [];
-  return rounds.filter(round => round.type === 'Butter' && !round.blendedPoolId
-    && !['cancelled', 'spoiled', 'discarded'].includes(round.status)
-    && Number.isFinite(round.butterOutput) && (round.butterOutput || 0) > 0
+  return rounds.filter(round => hasRecordedDirectButterOutput(round)
     && (kind === 'cream' ? round.creamSource === 'external' && round.creamLotId === id
       : round.creamSource !== 'external' && round.milkLotId === id));
 }
