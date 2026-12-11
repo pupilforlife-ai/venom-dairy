@@ -1,11 +1,16 @@
 import {describe,it,expect} from 'vitest';
-import {prepareTraceCommand,type TraceDocuments} from './commands';
+import {prepareTraceCommand,traceReadKeys,traceKeys,type TraceDocuments} from './commands';
 import {makePaneerQaFixture} from '../testing/qaFixture';
 import {emptyTraceState} from '../domain';
 import {reconcileFinishedStock} from '../../lib/finishedStock';
 function fixture():TraceDocuments{const q=makePaneerQaFixture();return {vejoy_distributionHandovers:[],vejoy_finishedStock:[],vejoy_intermediateLots:[],vejoy_productionRounds:q.rounds,vejoy_milkLots:q.lots,vejoy_traceability:q.state};}
 const at='2026-11-15T14:00:00Z';
 describe('authenticated paneer command boundary',()=>{
+ it('limits only activity saves to their two actual dependencies',()=>{
+  expect(traceReadKeys('activity')).toEqual(['vejoy_productionRounds','vejoy_traceability']);
+  expect(traceReadKeys('assemble')).toBe(traceKeys);
+  expect(traceReadKeys('handover')).toBe(traceKeys);
+ });
  it('rejects unapproved roles without touching documents',()=>{const d=fixture(),before=JSON.stringify(d);expect(()=>prepareTraceCommand(d,{id:'a',kind:'trays',payload:{}},'user','quality_controller',at)).toThrow('access');expect(JSON.stringify(d)).toBe(before);});
  it('does not allow staff to alter prefix settings',()=>{expect(()=>prepareTraceCommand(fixture(),{id:'a',kind:'save',payload:{kind:'prefixes',id:'MPAN200',value:'99',reason:'changed'}},'packer','staff',at)).toThrow('Owner/Admin');});
  it('retains source data and other lots when saving a production plan',()=>{const d=fixture();d.vejoy_traceability=emptyTraceState;const before=JSON.stringify(d);const result=prepareTraceCommand(d,{id:'plan-a',kind:'save',payload:{kind:'lots',id:d.vejoy_milkLots[0].id,value:{productionDate:'2026-11-10',planCsLitres:500,planDirectLitres:500},expectedRevision:'',reason:''}},'owner','owner',at);expect(JSON.stringify(d)).toBe(before);expect(result.documents.vejoy_productionRounds).toBe(d.vejoy_productionRounds);expect(result.documents.vejoy_traceability.lots[d.vejoy_milkLots[0].id].audit[0]).toMatchObject({actor:'owner',at});});

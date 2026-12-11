@@ -60,7 +60,7 @@ describe('incomplete realtime app state', () => {
     });
     expect(view.toJSON().children).toEqual(['R1,R2']);
     expect(realtime.reads).toBe(2);
-    expect(JSON.parse(cached.get('rounds'))).toEqual([{ id: 'R1' }, { id: 'R2' }]);
+    expect(cached.has('rounds')).toBe(false);
     await act(async () => { view.unmount(); });
     delete globalThis.window;
   });

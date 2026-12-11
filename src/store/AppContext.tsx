@@ -2,7 +2,7 @@ import {runTraceCommand} from '../traceability/transport';
 import type {BagCorrectionRequest} from '../traceability/automaticPaneer';
 import type {AfterCuttingRequest} from '../traceability/afterCutting';
 import type {TrayPackingRequest} from '../traceability/paneerTrays';
-import { createContext, useContext, ReactNode } from 'react';
+import { createContext, useContext, useMemo, ReactNode } from 'react';
 import { useSupabaseState } from '../hooks/useSupabaseState';
 import { returnHcpBalanceToPool, reconcileHcpChillerReturns } from '../lib/hcpCrumbing';
 import type { CrumbingBatch } from '../pages/CrumbingTab';
@@ -177,17 +177,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [creamLots, setCreamLots] = useSupabaseState<CreamLot[]>('vejoy_creamLots', []);
   const [productionShifts, setProductionShifts] = useSupabaseState<ProductionShift[]>('vejoy_productionShifts', initialShifts);
   const [productionRounds, setProductionRounds, , applyCommittedProductionRounds] = useSupabaseState<ProductionRound[]>('vejoy_productionRounds', initialRounds);
-  const milkLots = storedMilkLots.map(lot => ({
+  const milkLots = useMemo(() => storedMilkLots.map(lot => ({
     ...lot,
     creamPool: getMilkLotCreamPool(lot, productionRounds),
     halloumiPool: lot.halloumiPool ? reconcileHcpChillerReturns(lot.halloumiPool) : undefined,
-  }));
+  })), [storedMilkLots, productionRounds]);
   const [storedIntermediateLots, setIntermediateLots] = useSupabaseState<IntermediateLot[]>('vejoy_intermediateLots', initialIntermediate);
-  const intermediateLots = storedIntermediateLots.map(lot => lot.storageLocation === 'Intermediate Freezer'
+  const intermediateLots = useMemo(() => storedIntermediateLots.map(lot => lot.storageLocation === 'Intermediate Freezer'
     ? { ...lot, storageLocation: 'Dairy Container (Intermediate Freezer)' }
-    : lot);
+    : lot), [storedIntermediateLots]);
   const [storedFinishedStock, setFinishedStock, , applyCommittedFinishedStock] = useSupabaseState<FinishedStockLot[]>('vejoy_finishedStock', initialFinished);
-  const finishedStock = storedFinishedStock.map(stock => {
+  const finishedStock = useMemo(() => storedFinishedStock.map(stock => {
     // Packed finished goods are staged in the dairy container until a
     // Distribution handover assigns the receiving cold store. Keep older
     // awaiting-handover snapshots using either former staging label visible
@@ -200,9 +200,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       return { ...stock, storageLocation: 'Dairy Container (Finished Stock)' };
     }
     return stock;
-  });
+  }), [storedFinishedStock]);
   const [storedTemperatureReadings, setTemperatureReadings] = useSupabaseState<TemperatureReading[]>('vejoy_temperatureReadings', initialTemps);
-  const temperatureReadings = storedTemperatureReadings.map(normalizeTemperatureReading);
+  const temperatureReadings = useMemo(() => storedTemperatureReadings.map(normalizeTemperatureReading), [storedTemperatureReadings]);
   const [wasteEvents, setWasteEvents] = useSupabaseState<WasteEvent[]>('vejoy_wasteEvents', initialWaste);
   const [utilityLogs, setUtilityLogs] = useSupabaseState<UtilityLog[]>('vejoy_utilityLogs', initialUtilities);
   const [cipRecords, setCipRecords] = useSupabaseState<CipRecord[]>('vejoy_cipRecords', initialCipRecords);

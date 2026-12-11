@@ -25,6 +25,7 @@ function isRecord(value: unknown): value is JsonRecord {
 }
 
 function jsonEqual(left: unknown, right: unknown) {
+  if (left === right) return true;
   return JSON.stringify(left) === JSON.stringify(right);
 }
 
@@ -142,11 +143,6 @@ export function useSupabaseState<T>(key: string, initialValue: T) {
     serverVersionRef.current = row.version || 0;
     valueRef.current = row.value;
     setStoredValue(row.value);
-    try {
-      window.localStorage.setItem(key, JSON.stringify(row.value));
-    } catch (error) {
-      console.error(`Error caching ${key} from Supabase:`, error);
-    }
   };
 
   // RPCs have already committed their change. Reflect the returned record in
@@ -157,11 +153,6 @@ export function useSupabaseState<T>(key: string, initialValue: T) {
     valueRef.current = nextValue;
     serverValueRef.current = nextValue;
     setStoredValue(nextValue);
-    try {
-      window.localStorage.setItem(key, JSON.stringify(nextValue));
-    } catch (error) {
-      console.error(`Error caching committed ${key} value:`, error);
-    }
   };
 
   const queuePersist = (baseValue: T, nextValue: T, localVersion: number) => {
@@ -401,10 +392,15 @@ export function useSupabaseState<T>(key: string, initialValue: T) {
     valueRef.current = nextValue;
     setStoredValue(nextValue);
 
-    try {
-      window.localStorage.setItem(key, JSON.stringify(nextValue));
-    } catch (error) {
-      console.error(`Error saving ${key} to localStorage:`, error);
+    // Production reads its authoritative state from Supabase on every load.
+    // Serializing each large collection into browser storage during a save or
+    // realtime update blocks the main thread without aiding recovery.
+    if (!supabase) {
+      try {
+        window.localStorage.setItem(key, JSON.stringify(nextValue));
+      } catch (error) {
+        console.error(`Error saving ${key} to localStorage:`, error);
+      }
     }
 
     queuePersist(baseValue, nextValue, localVersion);

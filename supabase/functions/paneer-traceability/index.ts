@@ -1,5 +1,5 @@
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.98.0';
-import {prepareTraceCommand,traceKeys,compactCommittedReply} from '../_shared/paneerCommands.js';
+import {prepareTraceCommand,traceKeys,traceReadKeys,compactCommittedReply} from '../_shared/paneerCommands.js';
 const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization, x-client-info, apikey, content-type','Content-Type':'application/json'};
 Deno.serve(async(request)=>{
  if(request.method==='OPTIONS')return new Response('ok',{headers});
@@ -18,14 +18,17 @@ Deno.serve(async(request)=>{
   if(receipt){commitAttempted=true;const {data,error}=await db.rpc('commit_paneer_traceability',{actor_id:user.id,command,expected:[],changes:{},command_result:null});if(error)throw error;return reply(data);}
   for(let attempt=0;attempt<5;attempt++){
    // Shift dates are a read-only dependency for historical loose-case labels.
-   const readKeys=command.kind==='assemble'?[...traceKeys,'vejoy_productionShifts']:traceKeys;
+   // Older open clients expect a full collection reply. Keep their full
+   // comparison snapshot; only the version-aware client uses the narrow read.
+   const readKeys=command.kind==='assemble'?[...traceKeys,'vejoy_productionShifts']:replyMode==='changed_versions_v1'?[...traceReadKeys(command.kind)]:traceKeys;
    const {data:rows,error:readError}=await db.from('app_state').select('key,value,version').in('key',readKeys);if(readError)throw readError;
-   const documents=Object.fromEntries(readKeys.map(key=>[key,rows.find(x=>x.key===key)?.value||(key==='vejoy_traceability'?{schema:1,lots:{},rounds:{},prefixes:{}}:[])]));
+   const documents=Object.fromEntries(traceKeys.map(key=>[key,rows.find(x=>x.key===key)?.value||(key==='vejoy_traceability'?{schema:1,lots:{},rounds:{},prefixes:{}}:[])]));
+   if(command.kind==='assemble')documents.vejoy_productionShifts=rows.find(x=>x.key==='vejoy_productionShifts')?.value||[];
    const prepared=prepareTraceCommand(documents,command,profile.username,profile.role,new Date().toISOString());
-   const changes=Object.fromEntries(traceKeys.filter(key=>JSON.stringify(prepared.documents[key])!==JSON.stringify(documents[key])).map(key=>[key,prepared.documents[key]]));
+   const changes=Object.fromEntries(traceKeys.filter(key=>prepared.documents[key]!==documents[key]&&JSON.stringify(prepared.documents[key])!==JSON.stringify(documents[key])).map(key=>[key,prepared.documents[key]]));
    const expected=readKeys.map(key=>({key,version:rows.find(x=>x.key===key)?.version??null}));
    commitAttempted=true;const {data,error}=await db.rpc('commit_paneer_traceability',{actor_id:user.id,command,expected,changes,command_result:prepared.result});
-   if(!error)return reply(replyMode==='changed_versions_v1'?compactCommittedReply(data,rows):data);if(error.code!=='40001')throw error;
+   if(!error)return reply(replyMode==='changed_versions_v1'?compactCommittedReply(data,rows,readKeys):data);if(error.code!=='40001')throw error;
   }
   throw Error('Production is busy. Retry this same save.');
  }catch(error){return reply({error:error?.message||'Save was not confirmed.',uncertain:commitAttempted&&!error?.code},400);}

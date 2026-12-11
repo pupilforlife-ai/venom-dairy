@@ -14,3 +14,18 @@ it('keeps unexpected versions and errors; only known unchanged committed version
  expect(compactCommittedReply({ok:true,replayed:false,rows:[{key:'rounds',version:null},{key:'stock',version:1}]},before).rows).toHaveLength(2);
  expect(compactCommittedReply({ok:true,replayed:false,rows:before},before).rows).toEqual([]);
 });
+it('returns only the changed dependency for an activity command while advertising all versions',()=>{
+ const rows=[{key:'vejoy_productionRounds',version:12,value:['updated']},{key:'vejoy_traceability',version:4,value:{}},{key:'vejoy_finishedStock',version:6,value:['concurrent change']}];
+ const reply={ok:true,replayed:false,rows};
+ const next=compactCommittedReply(reply,[{key:'vejoy_productionRounds',version:11},{key:'vejoy_traceability',version:4}],['vejoy_productionRounds','vejoy_traceability']);
+ expect(next.rows).toEqual([rows[0]]);
+ expect((next as any).versions).toEqual(rows.map(({key,version})=>({key,version})));
+ expect(compactCommittedReply({...reply,replayed:true},[],['vejoy_productionRounds'])).toEqual({...reply,replayed:true});
+});
+it('preserves versions supplied by a narrow database reply',()=>{
+ const allVersions=[{key:'vejoy_productionRounds',version:12},{key:'vejoy_finishedStock',version:8}];
+ const reply={ok:true,replayed:false,rows:[{key:'vejoy_productionRounds',version:12,value:['updated']}],versions:allVersions};
+ const next=compactCommittedReply(reply,[{key:'vejoy_productionRounds',version:11}],['vejoy_productionRounds','vejoy_traceability']);
+ expect(next.versions).toEqual(allVersions);
+ expect(next.rows).toEqual(reply.rows);
+});

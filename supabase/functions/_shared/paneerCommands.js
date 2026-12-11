@@ -1255,14 +1255,16 @@ function savePaneerAfterCutting(rounds, state, lots, request, actor, role, at) {
 }
 
 // src/traceability/server/response.ts
-function compactCommittedReply(reply, before) {
+function compactCommittedReply(reply, before, readKeys) {
   if (!reply?.ok || reply.replayed !== false || !Array.isArray(reply.rows)) return reply;
   const versions = new Map(before.map((row) => [row.key, row.version]));
-  return { ...reply, versions: reply.rows.map(({ key, version }) => ({ key, version })), rows: reply.rows.filter((row) => !versions.has(row.key) || typeof row.version !== "number" || row.version !== versions.get(row.key)) };
+  const inScope = readKeys ? new Set(readKeys) : null;
+  return { ...reply, versions: reply.rows.map(({ key, version }) => ({ key, version })), rows: reply.rows.filter((row) => (!inScope || inScope.has(row.key)) && (!versions.has(row.key) || typeof row.version !== "number" || row.version !== versions.get(row.key))) };
 }
 
 // src/traceability/server/commands.ts
 var traceKeys = ["vejoy_distributionHandovers", "vejoy_finishedStock", "vejoy_intermediateLots", "vejoy_milkLots", "vejoy_productionRounds", "vejoy_traceability"];
+var traceReadKeys = (kind) => kind === "activity" ? ["vejoy_productionRounds", "vejoy_traceability"] : traceKeys;
 function prepareTraceCommand(d, request, actor, role, at) {
   if (!["owner", "admin", "staff"].includes(role)) throw Error("Approved production access required.");
   if (!request.id || request.id.length > 120) throw Error("A save reference is required.");
@@ -1408,5 +1410,6 @@ function prepareTraceCommand(d, request, actor, role, at) {
 export {
   compactCommittedReply,
   prepareTraceCommand,
-  traceKeys
+  traceKeys,
+  traceReadKeys
 };

@@ -15,6 +15,11 @@ import { capturePaneerCutting } from '../paneerJourney';
 import { recordPaneerIngredientAllocation } from '../../lib/paneerRecipe';
 import type { ProductionRound,MilkLot,FinishedStockLot,IntermediateLot } from '../../data/mockData';
 export const traceKeys=['vejoy_distributionHandovers','vejoy_finishedStock','vejoy_intermediateLots','vejoy_milkLots','vejoy_productionRounds','vejoy_traceability'] as const;
+// A paneer stage/activity edit depends only on the rounds and ingredient
+// traceability snapshot. Other commands retain the full comparison set.
+export const traceReadKeys=(kind:string)=>kind==='activity'
+ ? ['vejoy_productionRounds','vejoy_traceability'] as const
+ : traceKeys;
 export type TraceCommand={id:string;kind:string;payload:any};
 export type TraceDocuments={vejoy_productionShifts?:import('../../data/mockData').ProductionShift[];vejoy_distributionHandovers:import('../../data/mockData').DistributionHandover[];vejoy_finishedStock:FinishedStockLot[];vejoy_intermediateLots:IntermediateLot[];vejoy_milkLots:MilkLot[];vejoy_productionRounds:ProductionRound[];vejoy_traceability:TraceState};
 export function prepareTraceCommand(d:TraceDocuments,request:TraceCommand,actor:string,role:string,at:string){
