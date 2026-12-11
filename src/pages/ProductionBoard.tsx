@@ -457,6 +457,8 @@ export default function ProductionBoard() {
 
   const [cutTraceForm,setCutTraceForm]=useState(emptyRoundTrace().cutting);
   const [cutCheckWarning,setCutCheckWarning]=useState(false),[cutPendingAcknowledged,setCutPendingAcknowledged]=useState(false);
+  const [cutSaving,setCutSaving]=useState(false);
+  const cutSaveInFlight=useRef(false);
 
   const handleReadyForCutting = async (roundId: string) => {try {
     await recordProductionRoundActivity(roundId, { status: 'ready_cutting' }, {
@@ -489,6 +491,7 @@ export default function ProductionBoard() {
   };
 
   const handleCut = async (roundId: string) => {
+    if(cutSaveInFlight.current)return;
     const round = productionRounds.find(r => r.id === roundId);
     if (!round) return;
 
@@ -505,6 +508,9 @@ export default function ProductionBoard() {
     if(!checkDecision.canSave){setCutCheckWarning(true);return;}
     cuttingDetails.pendingAcknowledged=checkDecision.missing.length>0&&cutPendingAcknowledged;
 
+    cutSaveInFlight.current=true;
+    setCutSaving(true);
+    try {
     if (cutForm.cuttingType === 'SPP pieces') {
       if (!cutForm.cutBy || cutForm.numberOfBlocks <= 0 || totalWeight <= 0) {
         showToast('error', 'Enter cutter, block count, and block weights for SPP');
@@ -590,6 +596,12 @@ export default function ProductionBoard() {
     showToast('success', `Cut recorded: ${cutForm.numberOfBlocks} blocks, ${totalWeight.toFixed(2)} kg`);
     setShowCutModal(false);
     setCutForm({ cutBy: '', cuttingType: '', numberOfBlocks: 0, blockWeights: [] });
+    } catch(error) {
+      showToast('error',(error as Error).message||'Cutting was not confirmed. Check this round before trying again.');
+    } finally {
+      cutSaveInFlight.current=false;
+      setCutSaving(false);
+    }
   };
 
   const handleRecordSppWeight = async (roundId: string) => {try {
@@ -2372,7 +2384,7 @@ export default function ProductionBoard() {
       </Modal>
 
       {/* Cut Modal */}
-      <Modal isOpen={showCutModal} onClose={() => setShowCutModal(false)} title={selectedRound && productionRounds.find(item => item.id === selectedRound)?.status === 'clingwrapped' ? 'Record Final Cutting' : 'Record Cutting'} size="lg">
+      <Modal isOpen={showCutModal} onClose={() => {if(!cutSaveInFlight.current)setShowCutModal(false);}} title={selectedRound && productionRounds.find(item => item.id === selectedRound)?.status === 'clingwrapped' ? 'Record Final Cutting' : 'Record Cutting'} size="lg">
         <div className="space-y-4">
           {selectedRound && productionRounds.find(item => item.id === selectedRound)?.status === 'clingwrapped' && (
             <div className="rounded-lg border border-pink-200 bg-pink-50 p-3 text-sm text-pink-900">
@@ -2426,8 +2438,8 @@ export default function ProductionBoard() {
           <PaneerCutDetailsForm packetBatchCode={(()=>{const r=productionRounds.find(r=>r.id===selectedRound);return r?retentionPacketBatchCode(r,milkLots.find(l=>l.id===r.milkLotId),traceState):'';})()} value={cuttingStorageDefaults(productionRounds.find(r=>r.id===selectedRound)?.milkLotCode||'',cutTraceForm)} onChange={value=>{setCutTraceForm(value);setCutCheckWarning(false);setCutPendingAcknowledged(false);}} blockKg={cutForm.blockWeights.reduce((sum,w)=>sum+w,0)}/>
           {cutCheckWarning&&<div className="trace-cut-warning" role="alert"><strong>Before saving: these checks are still missing</strong><ul>{cuttingSaveDecision(cutTraceForm,false,'weighing').missing.map(item=><li key={item}>{item}</li>)}</ul><p>Complete them above, or explicitly leave them pending so production can continue. The missing checks and recorder will remain in the audit history.</p><label><input type="checkbox" checked={cutPendingAcknowledged} onChange={e=>setCutPendingAcknowledged(e.target.checked)}/> Leave the listed checks pending</label></div>}
           <div className="flex gap-2 pt-2">
-            <button onClick={() => selectedRound && handleCut(selectedRound)} className="flex-1 px-4 py-2.5 bg-orange-500 text-white rounded-lg text-sm font-medium hover:bg-orange-600">{cutCheckWarning&&cutPendingAcknowledged?'Save with pending checks':'Save cutting'}</button>
-            <button onClick={() => setShowCutModal(false)} className="px-4 py-2.5 bg-slate-100 text-slate-700 rounded-lg text-sm font-medium hover:bg-slate-200">Cancel</button>
+            <button onClick={() => selectedRound && handleCut(selectedRound)} disabled={cutSaving} className="flex-1 px-4 py-2.5 bg-orange-500 text-white rounded-lg text-sm font-medium hover:bg-orange-600 disabled:opacity-60" aria-busy={cutSaving}>{cutSaving?'Saving cutting…':cutCheckWarning&&cutPendingAcknowledged?'Save with pending checks':'Save cutting'}</button>
+            <button onClick={() => setShowCutModal(false)} disabled={cutSaving} className="px-4 py-2.5 bg-slate-100 text-slate-700 rounded-lg text-sm font-medium hover:bg-slate-200 disabled:opacity-60">Cancel</button>
           </div>
         </div>
       </Modal>
