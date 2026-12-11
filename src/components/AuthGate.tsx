@@ -19,43 +19,61 @@ export default function AuthGate({ children }: { children: ReactNode }) {
     }
 
     let mounted = true;
-    void client.auth.getSession().then(async ({ data }) => {
-      if (mounted) {
-        let nextSession = data.session;
-        if (nextSession) {
-          const { data: profile } = await client.from('profiles').select('status, role, username').eq('id', nextSession.user.id).maybeSingle<{ status: string; role: string; username: string }>();
-          if (!profile || profile.status !== 'approved') {
-            await client.auth.signOut();
-            nextSession = null;
-            setAuthMessage('Your account is awaiting owner approval.');
-          } else {
-            window.localStorage.setItem('vejoy_user_role', profile.role);
-            window.localStorage.setItem('vejoy_user_username', profile.username || nextSession.user.user_metadata?.username || '');
-          }
-        }
-        setSession(nextSession);
-        setLoading(false);
-      }
-    });
+    let revision = 0;
+    let approvedUserId: string | null = null;
 
-    const { data: listener } = client.auth.onAuthStateChange(async (_event, nextSession) => {
-      if (nextSession) {
-        const { data: profile } = await client.from('profiles').select('status, role, username').eq('id', nextSession.user.id).maybeSingle<{ status: string; role: string; username: string }>();
-        if (profile?.status === 'approved') {
-          window.localStorage.setItem('vejoy_user_role', profile.role);
-          window.localStorage.setItem('vejoy_user_username', profile.username || nextSession.user.user_metadata?.username || '');
-          setSession(nextSession);
-        } else {
-          await client.auth.signOut();
-          setAuthMessage('Your account is awaiting owner approval.');
-          setSession(null);
-        }
-      } else {
+    // Supabase awaits auth listeners while it holds its session lock. A listener
+    // that awaits another Supabase request can deadlock login and every save that
+    // needs a token. Defer the profile request until the listener has returned.
+    const { data: listener } = client.auth.onAuthStateChange((_event, nextSession) => {
+      const currentRevision = ++revision;
+      if (!nextSession) {
+        approvedUserId = null;
         window.localStorage.removeItem('vejoy_user_role');
         window.localStorage.removeItem('vejoy_user_username');
         setSession(null);
+        setLoading(false);
+        return;
       }
-      setLoading(false);
+
+      if (approvedUserId === nextSession.user.id) {
+        setSession(nextSession);
+        setLoading(false);
+        return;
+      }
+
+      setLoading(true);
+      window.setTimeout(() => {
+        void (async () => {
+          try {
+            const { data: profile, error } = await client.from('profiles')
+              .select('status, role, username')
+              .eq('id', nextSession.user.id)
+              .maybeSingle<{ status: string; role: string; username: string }>();
+            if (!mounted || currentRevision !== revision) return;
+            if (error) {
+              setAuthMessage('Could not verify your account. Reload to retry.');
+              setSession(null);
+            } else if (profile?.status === 'approved') {
+              approvedUserId = nextSession.user.id;
+              window.localStorage.setItem('vejoy_user_role', profile.role);
+              window.localStorage.setItem('vejoy_user_username', profile.username || nextSession.user.user_metadata?.username || '');
+              setAuthMessage('');
+              setSession(nextSession);
+            } else {
+              setAuthMessage('Your account is awaiting owner approval.');
+              setSession(null);
+              void client.auth.signOut();
+            }
+          } catch {
+            if (!mounted || currentRevision !== revision) return;
+            setAuthMessage('Could not verify your account. Reload to retry.');
+            setSession(null);
+          } finally {
+            if (mounted && currentRevision === revision) setLoading(false);
+          }
+        })();
+      }, 0);
     });
 
     return () => {
