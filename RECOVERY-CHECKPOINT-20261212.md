@@ -1,6 +1,6 @@
-# Recovery checkpoint — 12 December 2026, 16:25 SAST
+# Recovery checkpoint — 12 December 2026, regional follow-up
 
-**No live deployment, migration or data correction has occurred.** Owner approved isolated implementation/testing. Continue in `tmp/auth-session-stall-20261211`, branch `fix/auth-session-stall-20261211`. Main directory has unrelated dirty recipe/QC/artifact/AuthGate work; leave it alone.
+**The reviewed primary recovery is deployed and pushed as c407fdb.** Owner approved controlled activation. Exact migration, Edge/frontend identities and preserved source snapshot checks are in `RECOVERY-ACTIVATION-20261212.md`. No production data correction was performed. Continue in `tmp/auth-session-stall-20261211`, branch `fix/auth-session-stall-20261211`. Main directory has unrelated dirty recipe/QC/artifact/AuthGate work; leave it alone.
 
 Full measured results, exact files, outstanding limits and proposed controlled activation: `RECOVERY-VERIFICATION-20261212.md`. Earlier live diagnosis: `LIVE-DIAGNOSIS-AND-APPROVAL-PLAN-20261212.md`.
 
@@ -19,8 +19,10 @@ Full measured results, exact files, outstanding limits and proposed controlled a
 
 ## Next
 
-1. Commit this isolated verified candidate/checkpoint without restricted runtime/evidence files. Test the exact commit. No push to main or live activation until the concrete rollout/refresh impact is reviewed.
-2. Review activation sequence in verification document: exact single migration, compatible Edge/frontend, fresh restricted snapshot, old-client source-change gate and live timing/receipt checks. Never apply all pending migrations or blindly restore baseline data.
-3. If live auth failures persist, correlate those failures separately; do not bypass profile approval, restart production or buy compute without evidence/authorization.
+The primary live save RPC is faster, but full Edge saves still run in Paris while the database is in Mumbai. The measured 80 successful requests have median 2.864 seconds and p95 5.004 seconds. Do not claim the two-second live gate passed.
+
+A narrow regional follow-up is prepared: Mumbai invocation, normal-routing fallback with the same operation ID, unchanged seventeen-second total deadline, and browser CORS support for x-region. 521 unit/component tests, typecheck, production build and the actual client/Edge/local-SQL lost-response replay test pass. Deploy the compatible Edge CORS change before the frontend; no additional migration is needed. Verify the deployed source and inspect naturally occurring positive staff saves afterward. Preserve c407fdb as the pre-regional code baseline.
+
+Browser host remains unavailable; no visual/browser-console or genuine signed-in GUI check is claimed. Do not fabricate production entries for timing tests. Any remaining upstream auth failure requires separate evidence; never bypass approval or restore old source snapshots.
 
 Local PostgreSQL: 17.11, `127.0.0.1:54329`, loopback-only test credential in scripts. `scripts/recovery-local-db.mjs` starts it. Runtime/data/log evidence remains ignored and restricted in `tmp/recovery-runtime/` and `supabase/diagnostics/evidence-20261212/`. Existing Supabase CLI credential works; do not ask the owner to log in again. No production sessions/passwords were copied.

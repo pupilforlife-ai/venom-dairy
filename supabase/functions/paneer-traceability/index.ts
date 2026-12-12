@@ -1,6 +1,6 @@
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.98.0';
 import {prepareTraceCommand,traceKeys,traceReadKeysV2,prepareTraceCommit} from '../_shared/paneerCommands.js';
-const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization, x-client-info, apikey, content-type','Content-Type':'application/json'};
+const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization, x-client-info, apikey, content-type, x-region','Content-Type':'application/json'};
 Deno.serve(async(request)=>{
  if(request.method==='OPTIONS')return new Response('ok',{headers});
  const reply=(body,status=200)=>new Response(JSON.stringify(body),{status,headers});

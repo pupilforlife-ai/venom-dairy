@@ -22,6 +22,8 @@ const api={auth:{getUser:async()=>({data:{user:authAllowed?{id:actor.id}:null},e
 // Only the local adapter is imported; no network access or real token is used.
  globalThis.__edgeClient=()=>api;globalThis.Deno={env:{get:()=> 'local-only'},serve:fn=>{handler=fn}};
 const file=path.resolve('tmp/recovery-runtime/edge-under-test.mjs');await build({entryPoints:['supabase/functions/paneer-traceability/index.ts'],bundle:true,platform:'node',format:'esm',outfile:file,plugins:[{name:'local-only-client',setup(b){b.onResolve({filter:/^https:\/\/esm\.sh\//},args=>({path:args.path,namespace:'local-only'}));b.onLoad({filter:/.*/,namespace:'local-only'},()=>({contents:'export const createClient=()=>globalThis.__edgeClient();',loader:'js'}));}}],logLevel:'silent'});await import(pathToFileURL(file));
+const preflight=await handler(new Request('http://localhost/functions/v1/paneer-traceability',{method:'OPTIONS',headers:{Origin:'https://vejoy-dairy.vercel.app','Access-Control-Request-Method':'POST','Access-Control-Request-Headers':'authorization,apikey,content-type,x-client-info,x-region'}}));
+assert.equal(preflight.status,200);assert.ok(preflight.headers.get('Access-Control-Allow-Headers').split(',').map(x=>x.trim()).includes('x-region'),'Regional browser requests require the x-region preflight permission');
 async function send(body,authorization=true){requestCommitted=false;return handler(new Request('http://localhost/functions/v1/paneer-traceability',{method:'POST',headers:{'Content-Type':'application/json',...(authorization?{Authorization:'Bearer local-only'}:{})},body:JSON.stringify(body)}));}
 const target=(await db.query("select value from app_state where key='vejoy_productionRounds'")).rows[0].value.find(r=>['D','C/S'].includes(r.type)&&!r.locked);
 const command=id=>({id,kind:'activity',payload:{roundId:target.id,expectedRound:target,updates:{notes:'Edge protocol test'},event:{type:'recovery_test',stage:target.status,source:'correction',details:'Isolated Edge test'}}});
@@ -32,4 +34,17 @@ failCompatibilityRead=true;response=await send(command('edge-v2'));data=await re
 response=await send({...command('edge-v2'),replyMode:'record_patch_v2'});data=await response.json();assert.equal(data.replayed,true);
 const beforeDenied=commitCalls;response=await send(command('edge-denied'),false);assert.equal(response.status,401);authAllowed=false;response=await send(command('edge-denied'));assert.equal(response.status,401);authAllowed=true;profileStatus='pending';response=await send(command('edge-denied'));assert.equal(response.status,403);assert.equal(commitCalls,beforeDenied);
 assert.equal((await db.query("select count(*)::int n from paneer_traceability_commands where id='edge-v2'")).rows[0].n,1);
-console.log(JSON.stringify({actualEdgeHandler:true,compactClientNoFullPostCommitRead:true,legacyResponseCompatible:true,replayExactlyOnce:true,postCommitReadFailureUncertain:true,signInAndApprovalNotBypassed:true,productionRequests:0}));await db.end();
+// Actual client transport → actual handler → SQL: lose the first region's
+// committed response, then reroute. No second source/audit effect is permitted.
+profileStatus='approved';authAllowed=true;globalThis.window=new EventTarget();const regionalCalls=[];
+globalThis.__regionalInvoke=async(name,options)=>{regionalCalls.push(options);const response=await send(options.body);const data=await response.json();assert.equal(response.status,200);
+ return regionalCalls.length===1?{data:null,error:{message:'Simulated region response lost',context:{status:503}}}:{data,error:null};};
+const transportFile=path.resolve('tmp/recovery-runtime/regional-transport-under-test.mjs');
+await build({entryPoints:['src/traceability/transport.ts'],bundle:true,platform:'node',format:'esm',packages:'external',outfile:transportFile,plugins:[{name:'local-invocation',setup(b){b.onLoad({filter:/[/\\]lib[/\\]supabase\.ts$/},()=>({contents:'export const supabase={functions:{invoke:(...args)=>globalThis.__regionalInvoke(...args)}};',loader:'js'}));}}],logLevel:'silent'});
+const {runTraceCommand}=await import(pathToFileURL(transportFile));
+const current=(await db.query("select value from app_state where key='vejoy_productionRounds'")).rows[0].value.find(x=>x.id===target.id);
+const beforeHistory=(await db.query('select count(*)::int n from app_state_history')).rows[0].n,beforeReceipts=(await db.query('select count(*)::int n from paneer_traceability_commands')).rows[0].n;
+await runTraceCommand('activity',{roundId:current.id,expectedRound:current,updates:{notes:'Local regional fallback test'},event:{type:'recovery_test',stage:current.status,source:'correction',details:'Local regional fallback test'}});
+assert.equal(regionalCalls.length,2);assert.equal(regionalCalls[0].region,'ap-south-1');assert.equal(regionalCalls[1].region,undefined);assert.deepEqual(regionalCalls[1].body,regionalCalls[0].body);
+assert.equal((await db.query('select count(*)::int n from app_state_history')).rows[0].n,beforeHistory+1);assert.equal((await db.query('select count(*)::int n from paneer_traceability_commands')).rows[0].n,beforeReceipts+1);
+console.log(JSON.stringify({actualEdgeHandler:true,compactClientNoFullPostCommitRead:true,legacyResponseCompatible:true,replayExactlyOnce:true,postCommitReadFailureUncertain:true,signInAndApprovalNotBypassed:true,regionalBrowserPreflightAllowed:true,regionalClientFallbackExactlyOnce:true,productionRequests:0}));await db.end();

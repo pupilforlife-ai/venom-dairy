@@ -1,6 +1,10 @@
 # Production save recovery — verification and controlled release
 
-12 December 2026, 16:25 SAST. **Candidate only: no production code, function, migration or records changed.** Owner authorized isolated implementation/testing. This document records what is ready and what still needs live verification.
+**Activation update:** The owner approved rollout. Recovery commit `c407fdb` is pushed to `main` and deployed on `vejoy-dairy.vercel.app`. Migration `20261212122308` alone was applied and recorded; Edge version 9 is active with JWT verification retained. The migration's atomic checks proved application rows unchanged, and the 14:56 UTC post-release snapshot matched all original source records and receipts. Existing trigger definitions and modes were preserved.
+
+Live verification found successful real saves, but the first eleven full Edge requests had a median of 3.718 seconds and maximum/p95 of 4.480 seconds. The eight corresponding v2 database-API calls were successful, with median 586 ms and maximum 1,043 ms. **The two-second end-to-end acceptance target is not yet met.** Remaining regional/network overhead is being investigated; no untested follow-up has been activated. Signed-in browser inspection remains unavailable because the browser host cannot connect.
+
+The sections below retain the original 12 December 2026, 16:25 SAST pre-activation verification and approved release procedure. See `RECOVERY-ACTIVATION-20261212.md` for the deployment record.
 
 ## Diagnosis addressed
 
@@ -51,7 +55,7 @@ The preceding one-hour gateway sample still included auth/profile 5xx responses:
 
 Nine small public health/settings/zero-row profile reads subsequently returned 200 (approximately 0.47–3.08 seconds). The Management API at 16:24 SAST reports Auth, REST and DB `ACTIVE_HEALTHY`. These spot checks do not erase the recorded intermittent failures. No restart, plan upgrade or configuration change was performed.
 
-## Controlled release to review before production activation
+## Approved controlled release procedure
 
 1. Keep baseline tag `baseline/production-before-save-recovery-20261212` (de25fcd). Use only the isolated recovery commit, never the dirty main directory. Archive the exact current deployed Edge version, migration metadata and a restricted fresh source/receipt snapshot immediately before activation. That snapshot is for exact-target recovery, never a whole-collection restore.
 2. Apply **only** `20261212122308_production_save_recovery_v2.sql` in its short transaction with a three-second lock timeout. Do not run `db push` across pending migrations, and do not deploy the earlier narrow candidate alone. This migration changes definitions, not production data values. Abort on lock contention; do not keep a migration transaction open waiting on staff.
