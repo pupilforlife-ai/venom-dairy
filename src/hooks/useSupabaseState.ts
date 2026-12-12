@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {v4 as uuidv4} from 'uuid';
 import { supabase } from '../lib/supabase';
+import {persistStateRecords} from '../lib/persistStateRecords';
 import {changedRecords} from '../traceability/server/commit';
 import {applyRecordPatch,type StateRecordPatch} from '../lib/stateRecordPatch';
 
@@ -120,9 +121,8 @@ export function useSupabaseState<T>(key: string, initialValue: T) {
     : readLocalValue(key, initialValue));
   const [hasLoaded, setHasLoaded] = useState(!supabase);
   const valueRef = useRef(storedValue);
-  // Supabase writes replace the complete JSON document for a key. Serialise
-  // them so a slower request cannot finish after a newer edit and restore an
-  // older snapshot (this was especially visible when saving several rounds).
+  // Keep this browser's prepared deltas in order. Server record comparisons
+  // preserve unrelated devices' edits and reject competing field changes.
   const writeQueueRef = useRef<Promise<void>>(Promise.resolve());
   const localWriteVersionRef = useRef(0);
   const serverValueRef = useRef<T | undefined>(undefined);
@@ -173,15 +173,7 @@ export function useSupabaseState<T>(key: string, initialValue: T) {
           const request={id:operationId,key,records};
           // One logical operation, including transport retry after a lost reply.
           // There is no whole-collection fetch/write loop on this path.
-          const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15_000);
-          try{for(let attempt=0;attempt<2;attempt++){
-            const call=client.rpc('commit_app_state_records',{request});
-            const {data,error}=await call.abortSignal(controller.signal);
-            if(error){
-              const definitive=/^[0-9A-Z]{5}$/.test(error.code||'');
-              if(!definitive&&attempt===0)continue;
-              throw Object.assign(new Error(error.message||'The server did not confirm this save.'),{uncertain:!definitive});
-            }
+          const data=await persistStateRecords(client,request);
             const patch=data?.patches?.find((p:StateRecordPatch)=>p.key===key);
             if(!data?.ok||!patch)throw Object.assign(new Error('Incomplete save confirmation. Keep the form open.'),{uncertain:true});
             unconfirmedSaveRef.current=null;
@@ -192,22 +184,16 @@ export function useSupabaseState<T>(key: string, initialValue: T) {
                 if(localWriteVersionRef.current===localVersion)applyServerValue({key,value,version:patch.version});
                 else {serverValueRef.current=value;serverVersionRef.current=patch.version;}
               }else {
-                // Do not pretend a partial result fills any missed version gap.
-                const {data:full,error:refreshError}=await client.from('app_state').select('key,value,version').eq('key',key).maybeSingle<AppStateRow<T>>();
-                if(!refreshError&&isCompleteAppStateRow(full,key,initialValue)){
-                  if(localWriteVersionRef.current===localVersion)applyServerValue(full);
-                  else {serverValueRef.current=full.value;serverVersionRef.current=full.version;}
-                }else {
-                  // The mutation IS confirmed. Keep its returned records visible,
-                  // then let version/realtime recovery refresh the missed state.
-                  unversionedCommitRef.current=true;serverValueRef.current=value;
-                  if(localWriteVersionRef.current===localVersion){valueRef.current=value;setStoredValue(value);}
-                }
+                // The mutation is confirmed. Show its records immediately,
+                // without claiming that a partial result fills a version gap.
+                // Recover missed edits in the background, outside the form's
+                // acknowledgement path and outside the database transaction.
+                unversionedCommitRef.current=true;serverValueRef.current=value;
+                if(localWriteVersionRef.current===localVersion){valueRef.current=value;setStoredValue(value);}
+                window.dispatchEvent(new CustomEvent('vejoy:server-state-versions',{detail:[{key,version:patch.version}]}));
               }
             }
             if(Array.isArray(data.versions))window.dispatchEvent(new CustomEvent('vejoy:server-state-versions',{detail:data.versions}));
-            return;
-          }}finally{clearTimeout(timer);}
           return;
         }
         let lastError: unknown;
@@ -273,12 +259,15 @@ export function useSupabaseState<T>(key: string, initialValue: T) {
         // A rejected write must not leave a false local-only view. Reload the
         // authoritative server copy when this was the most recent edit.
         if (localWriteVersionRef.current !== localVersion) throw error;
-        const { data } = await client
-          .from('app_state')
-          .select('key, value, version')
-          .eq('key', key)
-          .maybeSingle<AppStateRow<T>>();
-        if (data) applyServerValue(data, true);
+        // A failed refresh must not hide the original save error or leave the
+        // form waiting indefinitely on another full-collection API request.
+        const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),5_000);
+        try{
+          const { data } = await client.from('app_state').select('key, value, version').eq('key', key)
+            .abortSignal(controller.signal).maybeSingle<AppStateRow<T>>();
+          if(data)applyServerValue(data,true);
+        }catch(refreshError){console.error(`Could not refresh ${key} after save rejection`,refreshError);}
+        finally{clearTimeout(timer);}
         throw error;
       })
       .finally(() => {

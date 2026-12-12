@@ -101,7 +101,6 @@ export default function WasteAndYield() {
     if (pendingSaveHandlers.current.has('handleLogWaste')) return;
     pendingSaveHandlers.current.add('handleLogWaste');
     try {
-    try {
     if (!newWaste.product || !newWaste.quantity || !newWaste.recordedBy) {
       showToast('error', 'Please fill in all required fields');
       return;
@@ -124,9 +123,7 @@ export default function WasteAndYield() {
     setShowLogModal(false);
     setNewWaste({ product: '', quantity: 0, unit: 'kg', reason: 'Texture defect', recordedBy: '', batchCode: '' });
 
-    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
-
-    } finally { pendingSaveHandlers.current.delete('handleLogWaste'); }
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); } finally { pendingSaveHandlers.current.delete('handleLogWaste'); }
   };
 
   return (

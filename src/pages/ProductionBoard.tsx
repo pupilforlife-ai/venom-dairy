@@ -379,7 +379,7 @@ export default function ProductionBoard() {
   const handleRecordTemperature = async () => {
     if (pendingSaveHandlers.current.has('handleRecordTemperature')) return;
     pendingSaveHandlers.current.add('handleRecordTemperature');
-    try {try {
+    try {
     if (!selectedRound || startingTemperature === null || !selectedVat) {
       showToast('error', 'Please enter the starting temperature');
       return;
@@ -412,26 +412,24 @@ export default function ProductionBoard() {
     setShowTemperatureModal(false);
     setStartingTemperature(null);
     setSelectedVat(null);
-  }catch(error){showToast('error',(error as Error).message);}
-    } finally { pendingSaveHandlers.current.delete('handleRecordTemperature'); }
+  } catch(error){showToast('error',(error as Error).message);} finally { pendingSaveHandlers.current.delete('handleRecordTemperature'); }
   };
 
   const handleStartCoagulation = async (roundId: string) => {
     if (pendingSaveHandlers.current.has('handleStartCoagulation')) return;
     pendingSaveHandlers.current.add('handleStartCoagulation');
-    try {try {
+    try {
     await recordProductionRoundActivity(roundId, { status: 'coagulation' }, {
       type: 'coagulation', stage: 'Coagulation', details: 'Coagulation started', recordedBy: currentActor, source: 'workflow',
     });
     showToast('success', 'Started coagulation');
-  }catch(error){showToast('error',(error as Error).message);}
-    } finally { pendingSaveHandlers.current.delete('handleStartCoagulation'); }
+  } catch(error){showToast('error',(error as Error).message);} finally { pendingSaveHandlers.current.delete('handleStartCoagulation'); }
   };
 
   const handleStartPressing = async (roundId: string) => {
     if (pendingSaveHandlers.current.has('handleStartPressing')) return;
     pendingSaveHandlers.current.add('handleStartPressing');
-    try {try {
+    try {
     const occurredAt = new Date().toISOString();
     await recordProductionRoundActivity(roundId, {
       status: 'pressing',
@@ -440,14 +438,13 @@ export default function ProductionBoard() {
       type: 'pressing', stage: 'Pressing', occurredAt, details: '30 min timer started', recordedBy: currentActor, source: 'workflow',
     });
     showToast('success', 'Started pressing (30 min)');
-  }catch(error){showToast('error',(error as Error).message);}
-    } finally { pendingSaveHandlers.current.delete('handleStartPressing'); }
+  } catch(error){showToast('error',(error as Error).message);} finally { pendingSaveHandlers.current.delete('handleStartPressing'); }
   };
 
   const handleStartCooling = async (roundId: string, location: 'tank' | 'chiller') => {
     if (pendingSaveHandlers.current.has('handleStartCooling')) return;
     pendingSaveHandlers.current.add('handleStartCooling');
-    try {try {
+    try {
     const occurredAt = new Date().toISOString();
     await recordProductionRoundActivity(roundId, {
       coolingLocation: location,
@@ -462,14 +459,13 @@ export default function ProductionBoard() {
       source: 'workflow',
     });
     showToast('success', `Started cooling in ${location === 'tank' ? 'Cooling Tank (90min)' : 'Chiller (120min)'}`);
-  }catch(error){showToast('error',(error as Error).message);}
-    } finally { pendingSaveHandlers.current.delete('handleStartCooling'); }
+  } catch(error){showToast('error',(error as Error).message);} finally { pendingSaveHandlers.current.delete('handleStartCooling'); }
   };
 
   const handleStartResting = async (roundId: string) => {
     if (pendingSaveHandlers.current.has('handleStartResting')) return;
     pendingSaveHandlers.current.add('handleStartResting');
-    try {try {
+    try {
     const occurredAt = new Date().toISOString();
     await recordProductionRoundActivity(roundId, {
       status: 'resting',
@@ -478,8 +474,7 @@ export default function ProductionBoard() {
       type: 'resting', stage: 'Resting', occurredAt, details: '90 min timer started', recordedBy: currentActor, source: 'workflow',
     });
     showToast('success', 'Started resting (90min)');
-  }catch(error){showToast('error',(error as Error).message);}
-    } finally { pendingSaveHandlers.current.delete('handleStartResting'); }
+  } catch(error){showToast('error',(error as Error).message);} finally { pendingSaveHandlers.current.delete('handleStartResting'); }
   };
 
   const [cutTraceForm,setCutTraceForm]=useState(emptyRoundTrace().cutting);
@@ -490,13 +485,12 @@ export default function ProductionBoard() {
   const handleReadyForCutting = async (roundId: string) => {
     if (pendingSaveHandlers.current.has('handleReadyForCutting')) return;
     pendingSaveHandlers.current.add('handleReadyForCutting');
-    try {try {
+    try {
     await recordProductionRoundActivity(roundId, { status: 'ready_cutting' }, {
       type: 'ready_cutting', stage: 'Ready for Cutting', details: 'Paneer confirmed ready to cut', recordedBy: currentActor, source: 'workflow',
     });
     showToast('success', 'Ready for cutting');
-  }catch(error){showToast('error',(error as Error).message);}
-    } finally { pendingSaveHandlers.current.delete('handleReadyForCutting'); }
+  } catch(error){showToast('error',(error as Error).message);} finally { pendingSaveHandlers.current.delete('handleReadyForCutting'); }
   };
 
   const openCutModal = (roundId: string) => {
@@ -525,7 +519,6 @@ export default function ProductionBoard() {
   const handleCut = async (roundId: string) => {
     if (pendingSaveHandlers.current.has('handleCut')) return;
     pendingSaveHandlers.current.add('handleCut');
-    try {
     try {
     if(cutSaveInFlight.current)return;
     const round = productionRounds.find(r => r.id === roundId);
@@ -639,15 +632,13 @@ export default function ProductionBoard() {
       setCutSaving(false);
     }
 
-    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
-
-    } finally { pendingSaveHandlers.current.delete('handleCut'); }
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); } finally { pendingSaveHandlers.current.delete('handleCut'); }
   };
 
   const handleRecordSppWeight = async (roundId: string) => {
     if (pendingSaveHandlers.current.has('handleRecordSppWeight')) return;
     pendingSaveHandlers.current.add('handleRecordSppWeight');
-    try {try {
+    try {
     const round = productionRounds.find(item => item.id === roundId);
     if (!round) return;
     const totalWeight = (round.blockWeights || []).reduce((sum, weight) => sum + weight, 0);
@@ -680,8 +671,7 @@ export default function ProductionBoard() {
     }, paneerFormAttempts.current[roundId]);
     setShowSppModal(false);
     showToast('success', `Recorded ${sppForm.recordedWeight.toFixed(2)} kg for SPP`);
-  }catch(error){showToast('error',(error as Error).message);}
-    } finally { pendingSaveHandlers.current.delete('handleRecordSppWeight'); }
+  } catch(error){showToast('error',(error as Error).message);} finally { pendingSaveHandlers.current.delete('handleRecordSppWeight'); }
   };
 
   const openSpoilageModal = (roundId: string) => {
@@ -701,7 +691,7 @@ export default function ProductionBoard() {
   const handleReportSpoilage = async (roundId: string) => {
     if (pendingSaveHandlers.current.has('handleReportSpoilage')) return;
     pendingSaveHandlers.current.add('handleReportSpoilage');
-    try {try {
+    try {
     const round = productionRounds.find(item => item.id === roundId);
     if (!round || round.locked || ['cancelled', 'handed_over', 'spoiled', 'spoilage_pending'].includes(round.status)) return;
     if (spoilageForm.quantity <= 0 || !spoilageForm.reason.trim() || !spoilageForm.reportedBy.trim()) {
@@ -731,14 +721,13 @@ export default function ProductionBoard() {
     setShowSpoilageModal(false);
     setSpoilageForm({ quantity: 0, unit: 'kg', reason: '', notes: '', reportedBy: '' });
     showToast('success', `${roundDisplayCode(round)} spoilage reported for owner approval`);
-  }catch(error){showToast('error',(error as Error).message);}
-    } finally { pendingSaveHandlers.current.delete('handleReportSpoilage'); }
+  } catch(error){showToast('error',(error as Error).message);} finally { pendingSaveHandlers.current.delete('handleReportSpoilage'); }
   };
 
   const handleApproveSpoilage = async (roundId: string) => {
     if (pendingSaveHandlers.current.has('handleApproveSpoilage')) return;
     pendingSaveHandlers.current.add('handleApproveSpoilage');
-    try {try {
+    try {
     if (!isOwner) return;
     const round = productionRounds.find(item => item.id === roundId);
     const quantity = round?.spoilageRequestedQuantity || 0;
@@ -767,14 +756,13 @@ export default function ProductionBoard() {
       recordedBy: currentActor, source: 'approval',
     });
     showToast('success', `${roundDisplayCode(round)} spoilage approved and recorded in Waste & Yield`);
-  }catch(error){showToast('error',(error as Error).message);}
-    } finally { pendingSaveHandlers.current.delete('handleApproveSpoilage'); }
+  } catch(error){showToast('error',(error as Error).message);} finally { pendingSaveHandlers.current.delete('handleApproveSpoilage'); }
   };
 
   const handleRejectSpoilage = async (roundId: string) => {
     if (pendingSaveHandlers.current.has('handleRejectSpoilage')) return;
     pendingSaveHandlers.current.add('handleRejectSpoilage');
-    try {try {
+    try {
     if (!isOwner) return;
     const round = productionRounds.find(item => item.id === roundId);
     if (!round || round.spoilageApprovalStatus !== 'pending') return;
@@ -791,38 +779,34 @@ export default function ProductionBoard() {
       recordedBy: currentActor, source: 'approval',
     });
     showToast('success', `${roundDisplayCode(round)} spoilage rejected; round returned to its previous stage`);
-  }catch(error){showToast('error',(error as Error).message);}
-    } finally { pendingSaveHandlers.current.delete('handleRejectSpoilage'); }
+  } catch(error){showToast('error',(error as Error).message);} finally { pendingSaveHandlers.current.delete('handleRejectSpoilage'); }
   };
 
   const handleFreeze = async (roundId: string) => {
     if (pendingSaveHandlers.current.has('handleFreeze')) return;
     pendingSaveHandlers.current.add('handleFreeze');
-    try {try {
+    try {
     await recordProductionRoundActivity(roundId, { status: 'frozen' }, {
       type: 'frozen', stage: 'Frozen', details: 'Moved to freezer', recordedBy: currentActor, source: 'workflow',
     });
     showToast('success', 'Moved to freezer');
-  }catch(error){showToast('error',(error as Error).message);}
-    } finally { pendingSaveHandlers.current.delete('handleFreeze'); }
+  } catch(error){showToast('error',(error as Error).message);} finally { pendingSaveHandlers.current.delete('handleFreeze'); }
   };
 
   const handleStoreInChiller = async (roundId: string) => {
     if (pendingSaveHandlers.current.has('handleStoreInChiller')) return;
     pendingSaveHandlers.current.add('handleStoreInChiller');
-    try {try {
+    try {
     await recordProductionRoundActivity(roundId, { status: 'chiller_storage' }, {
       type: 'chiller_storage', stage: 'Chiller Storage', details: 'Restaurant blocks stored fresh in the chiller', recordedBy: currentActor, source: 'workflow',
     });
     showToast('success', 'Restaurant blocks stored in chiller');
-  }catch(error){showToast('error',(error as Error).message);}
-    } finally { pendingSaveHandlers.current.delete('handleStoreInChiller'); }
+  } catch(error){showToast('error',(error as Error).message);} finally { pendingSaveHandlers.current.delete('handleStoreInChiller'); }
   };
 
   const handlePack = async (roundId: string) => {
     if (pendingSaveHandlers.current.has('handlePack')) return;
     pendingSaveHandlers.current.add('handlePack');
-    try {
     try {
     if (packingInFlight.current) return;
     const round = productionRounds.find(r => r.id === roundId);
@@ -911,9 +895,7 @@ export default function ProductionBoard() {
       setIsSavingPacking(false);
     }
 
-    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
-
-    } finally { pendingSaveHandlers.current.delete('handlePack'); }
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); } finally { pendingSaveHandlers.current.delete('handlePack'); }
   };
 
   const openPackingCorrection = (round: ProductionRound, packIndex: number) => {
@@ -938,7 +920,7 @@ export default function ProductionBoard() {
   const handleApprovePan111 = async (roundId: string) => {
     if (pendingSaveHandlers.current.has('handleApprovePan111')) return;
     pendingSaveHandlers.current.add('handleApprovePan111');
-    try {try {
+    try {
     const round = productionRounds.find(item => item.id === roundId);
     const weight = round?.pan111RequestedWeight || 0;
     if (!round || round.pan111ApprovalStatus !== 'pending' || weight <= 0) return;
@@ -962,14 +944,13 @@ export default function ProductionBoard() {
       details: `${weight.toFixed(2)} kg approved for priority use`, recordedBy: currentActor, source: 'approval',
     });
     showToast('success', `PAN111 approved: ${weight.toFixed(2)} kg is now available for priority use`);
-  }catch(error){showToast('error',(error as Error).message);}
-    } finally { pendingSaveHandlers.current.delete('handleApprovePan111'); }
+  } catch(error){showToast('error',(error as Error).message);} finally { pendingSaveHandlers.current.delete('handleApprovePan111'); }
   };
 
   const handleRejectPan111 = async (roundId: string) => {
     if (pendingSaveHandlers.current.has('handleRejectPan111')) return;
     pendingSaveHandlers.current.add('handleRejectPan111');
-    try {try {
+    try {
     const round = productionRounds.find(item => item.id === roundId);
     if (!round || round.pan111ApprovalStatus !== 'pending') return;
     const rejectedAt = new Date().toISOString();
@@ -982,14 +963,13 @@ export default function ProductionBoard() {
       details: 'Balance returned to normal Paneer packing or SPP routing', recordedBy: currentActor, source: 'approval',
     });
     showToast('success', 'PAN111 request rejected. The balance is available for normal paneer packing or SPP routing.');
-  }catch(error){showToast('error',(error as Error).message);}
-    } finally { pendingSaveHandlers.current.delete('handleRejectPan111'); }
+  } catch(error){showToast('error',(error as Error).message);} finally { pendingSaveHandlers.current.delete('handleRejectPan111'); }
   };
 
   const handleRecordCream = async () => {
     if (pendingSaveHandlers.current.has('handleRecordCream')) return;
     pendingSaveHandlers.current.add('handleRecordCream');
-    try {try {
+    try {
     if (!selectedRound) return;
 
     if (creamEditRoundId && !canEditCream) {
@@ -1065,14 +1045,12 @@ export default function ProductionBoard() {
     setShowCreamModal(false);
     setCreamEditRoundId(null);
     setCreamForm({ numberOfBuckets: 0, bucketWeights: [], recordedBy: '' });
-  }catch(error){showToast('error',(error as Error).message);}
-    } finally { pendingSaveHandlers.current.delete('handleRecordCream'); }
+  } catch(error){showToast('error',(error as Error).message);} finally { pendingSaveHandlers.current.delete('handleRecordCream'); }
   };
 
   const handleCreateShift = async () => {
     if (pendingSaveHandlers.current.has('handleCreateShift')) return;
     pendingSaveHandlers.current.add('handleCreateShift');
-    try {
     try {
     const milkLotId = newShift.milkLotId || selectedMilkLotId;
     if (!milkLotId) {
@@ -1113,9 +1091,7 @@ export default function ProductionBoard() {
     setShowNewShiftModal(false);
     setNewShift({ milkLotId: selectedMilkLotId, shiftNumber: 1, team: '', startedAt: new Date().toISOString().slice(0, 16), teamNotes: '' });
 
-    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
-
-    } finally { pendingSaveHandlers.current.delete('handleCreateShift'); }
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); } finally { pendingSaveHandlers.current.delete('handleCreateShift'); }
   };
 
   const openNewShiftModal = () => {
@@ -1139,7 +1115,6 @@ export default function ProductionBoard() {
   const handleEndShift = async (shiftId: string) => {
     if (pendingSaveHandlers.current.has('handleEndShift')) return;
     pendingSaveHandlers.current.add('handleEndShift');
-    try {
     try {
     const shift = productionShifts.find(item => item.id === shiftId);
     if (!shift || shift.status !== 'active') return;
@@ -1189,15 +1164,12 @@ export default function ProductionBoard() {
     }));
     setShowDailyCipModal(true);
 
-    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
-
-    } finally { pendingSaveHandlers.current.delete('handleEndShift'); }
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); } finally { pendingSaveHandlers.current.delete('handleEndShift'); }
   };
 
   const handleRecordDailyCip = async () => {
     if (pendingSaveHandlers.current.has('handleRecordDailyCip')) return;
     pendingSaveHandlers.current.add('handleRecordDailyCip');
-    try {
     try {
     const shift = productionShifts.find(item => item.id === dailyCipShiftId);
     if (!shift) return;
@@ -1307,15 +1279,12 @@ export default function ProductionBoard() {
     setDailyCipRecordId(null);
     showToast('success', `Daily SH8000 CIP recorded; Shift ${shift.shiftNumber} ended`);
 
-    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
-
-    } finally { pendingSaveHandlers.current.delete('handleRecordDailyCip'); }
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); } finally { pendingSaveHandlers.current.delete('handleRecordDailyCip'); }
   };
 
   const handleDeleteShift = async (shiftId: string) => {
     if (pendingSaveHandlers.current.has('handleDeleteShift')) return;
     pendingSaveHandlers.current.add('handleDeleteShift');
-    try {
     try {
     if (!canForceStage) return;
     const shift = productionShifts.find(item => item.id === shiftId);
@@ -1327,15 +1296,12 @@ export default function ProductionBoard() {
     await updateProductionShift(shiftId, { status: 'completed', endedAt: new Date().toISOString() });
     showToast('success', `Unused Shift ${shift.shiftNumber} closed; its audit record was retained`);
 
-    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
-
-    } finally { pendingSaveHandlers.current.delete('handleDeleteShift'); }
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); } finally { pendingSaveHandlers.current.delete('handleDeleteShift'); }
   };
 
   const handleDeleteRound = async (roundId: string) => {
     if (pendingSaveHandlers.current.has('handleDeleteRound')) return;
     pendingSaveHandlers.current.add('handleDeleteRound');
-    try {
     try {
     if (!canForceStage) return;
     const round = productionRounds.find(item => item.id === roundId);
@@ -1343,15 +1309,12 @@ export default function ProductionBoard() {
     if (await cancelProductionRound(roundId, 'Created by mistake before production started')) showToast('success', `${roundDisplayCode(round)} cancelled and retained for audit`);
     else showToast('error', 'This round cannot be cancelled because it is locked or already closed.');
 
-    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
-
-    } finally { pendingSaveHandlers.current.delete('handleDeleteRound'); }
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); } finally { pendingSaveHandlers.current.delete('handleDeleteRound'); }
   };
 
   const handleCancelRound = async (roundId: string) => {
     if (pendingSaveHandlers.current.has('handleCancelRound')) return;
     pendingSaveHandlers.current.add('handleCancelRound');
-    try {
     try {
     if (!canForceStage) return;
     const round = productionRounds.find(item => item.id === roundId);
@@ -1360,9 +1323,7 @@ export default function ProductionBoard() {
     if (reason === null) return;
     if (await cancelProductionRound(roundId, reason)) showToast('success', `${roundDisplayCode(round)} cancelled`);
 
-    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
-
-    } finally { pendingSaveHandlers.current.delete('handleCancelRound'); }
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); } finally { pendingSaveHandlers.current.delete('handleCancelRound'); }
   };
 
   const openTypeChangeModal = (roundId: string) => {
@@ -1398,7 +1359,6 @@ export default function ProductionBoard() {
     if (pendingSaveHandlers.current.has('handleTypeChangeRequest')) return;
     pendingSaveHandlers.current.add('handleTypeChangeRequest');
     try {
-    try {
     if (!typeChangeRoundId || !typeChangeConfirmed || typeChangeReason.trim().length < 5) {
       showToast('error', 'Confirm the correction and enter a reason of at least 5 characters');
       return;
@@ -1418,15 +1378,12 @@ export default function ProductionBoard() {
       showToast('error', message);
     }
 
-    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
-
-    } finally { pendingSaveHandlers.current.delete('handleTypeChangeRequest'); }
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); } finally { pendingSaveHandlers.current.delete('handleTypeChangeRequest'); }
   };
 
   const handleApproveTypeChange = async () => {
     if (pendingSaveHandlers.current.has('handleApproveTypeChange')) return;
     pendingSaveHandlers.current.add('handleApproveTypeChange');
-    try {
     try {
     if (!typeChangeRoundId || !canForceStage || !typeChangeConfirmed) {
       showToast('error', 'Confirm the approval before applying the type change');
@@ -1447,15 +1404,12 @@ export default function ProductionBoard() {
       showToast('error', message);
     }
 
-    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
-
-    } finally { pendingSaveHandlers.current.delete('handleApproveTypeChange'); }
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); } finally { pendingSaveHandlers.current.delete('handleApproveTypeChange'); }
   };
 
   const handleRejectTypeChange = async () => {
     if (pendingSaveHandlers.current.has('handleRejectTypeChange')) return;
     pendingSaveHandlers.current.add('handleRejectTypeChange');
-    try {
     try {
     if (!typeChangeRoundId || !canForceStage || typeChangeReviewReason.trim().length < 5) {
       showToast('error', 'Enter a rejection note of at least 5 characters');
@@ -1476,9 +1430,7 @@ export default function ProductionBoard() {
       showToast('error', message);
     }
 
-    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
-
-    } finally { pendingSaveHandlers.current.delete('handleRejectTypeChange'); }
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); } finally { pendingSaveHandlers.current.delete('handleRejectTypeChange'); }
   };
 
   const getLatestActiveShift = () => {
@@ -1512,7 +1464,6 @@ export default function ProductionBoard() {
   const handleCreateRound = async () => {
     if (pendingSaveHandlers.current.has('handleCreateRound')) return;
     pendingSaveHandlers.current.add('handleCreateRound');
-    try {
     try {
     if (!newRound.shiftId || newRound.plannedInput <= 0) {
       showToast('error', 'Please select a shift and enter a positive milk quantity');
@@ -1558,9 +1509,7 @@ export default function ProductionBoard() {
       showToast('error', `Round creation failed: ${message}`);
     });
 
-    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
-
-    } finally { pendingSaveHandlers.current.delete('handleCreateRound'); }
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); } finally { pendingSaveHandlers.current.delete('handleCreateRound'); }
   };
 
   const handleShiftChange = (shiftId: string) => {
@@ -1571,7 +1520,7 @@ export default function ProductionBoard() {
   const handleStageChange = async (roundId: string, nextStatus: string) => {
     if (pendingSaveHandlers.current.has('handleStageChange')) return;
     pendingSaveHandlers.current.add('handleStageChange');
-    try {try {
+    try {
     if (!canForceStage) return;
     const round = productionRounds.find(item => item.id === roundId);
     if (!round || round.status === nextStatus) return;
@@ -1603,8 +1552,7 @@ export default function ProductionBoard() {
       source: 'override',
     });
     showToast('success', `Stage changed to ${statusLabels[nextStatus] || nextStatus}`);
-  }catch(error){showToast('error',(error as Error).message);}
-    } finally { pendingSaveHandlers.current.delete('handleStageChange'); }
+  } catch(error){showToast('error',(error as Error).message);} finally { pendingSaveHandlers.current.delete('handleStageChange'); }
   };
 
   const openBlockWeights = (roundId: string) => {

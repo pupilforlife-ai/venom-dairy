@@ -4,6 +4,8 @@ import type {AfterCuttingRequest} from '../traceability/afterCutting';
 import type {TrayPackingRequest} from '../traceability/paneerTrays';
 import { createContext, useContext, useMemo, ReactNode } from 'react';
 import { useSupabaseState } from '../hooks/useSupabaseState';
+import {persistStateRecords,type StateMutation} from '../lib/persistStateRecords';
+import {dispatchConfirmedState,applyRecordPatch} from '../lib/stateRecordPatch';
 import { returnHcpBalanceToPool, reconcileHcpChillerReturns } from '../lib/hcpCrumbing';
 import type { CrumbingBatch } from '../pages/CrumbingTab';
 import { recordPaneerIngredientAllocation } from '../lib/paneerRecipe';
@@ -58,6 +60,7 @@ interface AppState {
 }
 
 interface AppContextType extends AppState {
+  commitProductionRecords: (request:StateMutation)=>Promise<void>;
   // Milk lot actions
   addMilkLot: (lot: Omit<MilkLot, 'id'>) => Promise<void>;
   updateMilkLot: (id: string, updates: Partial<MilkLot>) => Promise<void>;
@@ -207,6 +210,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [utilityLogs, setUtilityLogs] = useSupabaseState<UtilityLog[]>('vejoy_utilityLogs', initialUtilities);
   const [cipRecords, setCipRecords] = useSupabaseState<CipRecord[]>('vejoy_cipRecords', initialCipRecords);
   const [butterLotClosures, setButterLotClosures] = useSupabaseState<ButterLotClosure[]>('vejoy_butterLotClosures', []);
+
+  const commitProductionRecords=async(request:StateMutation)=>{
+    if(supabase){dispatchConfirmedState(await persistStateRecords(supabase,request));return;}
+    const groups='groups' in request?request.groups:[request];
+    // Local preview follows the same prepared records; it never contacts production.
+    for(const group of groups){
+      const patch={key:group.key,baseVersion:0,version:1,records:group.records.map(r=>r.after as {id:string})};
+      if(group.key==='vejoy_productionRounds')await setProductionRounds(current=>applyRecordPatch(current,patch));
+      else if(group.key==='vejoy_milkLots')await setMilkLots(current=>applyRecordPatch(current,patch));
+      else throw Error('Unsupported local production transaction.');
+    }
+  };
 
   // Milk lot actions
   const addMilkLot = async (lot: Omit<MilkLot, 'id'>) => {
@@ -784,6 +799,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     removeProductionRound,
     cancelProductionRound,
     updateProductionRound,
+    commitProductionRecords,
     commitPaneerPacking,
     recordPaneerBagCorrection,
     recordPaneerAfterCutting,

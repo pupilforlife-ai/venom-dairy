@@ -1042,7 +1042,7 @@ export default function Distribution() {
       quantityVariance,
       notes: [sourceNote, codeReviewNote, extraNote, partialDispositionNote, form.notes.trim()].filter(Boolean).join(' · ') || undefined,
     };
-    setHandovers(current => [...current, record]);
+    await setHandovers(current => [...current, record]);
     showToast('success', reviewOnly ? `${productName} balance review saved` : `${productName} recorded as handed over to ${record.destination}`);closeModal();
   };
 

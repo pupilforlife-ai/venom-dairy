@@ -1,4 +1,7 @@
 import {useRef as useSaveOperationRef} from 'react';
+import {v4 as uuidv4} from 'uuid';
+import {supabase} from '../lib/supabase';
+import type {StateMutation} from '../lib/persistStateRecords';
 import { useState, useEffect } from 'react';
 import { useApp } from '../store/AppContext';
 import { useToast } from '../components/Toast';
@@ -120,7 +123,8 @@ const stageRecipes: Record<string, { title: string; details: string[] }> = {
 
 export default function HalloumiTab({ selectedMilkLotId, canForceStage }: { selectedMilkLotId: string; canForceStage: boolean }) {
   const pendingSaveHandlers = useSaveOperationRef(new Set<string>());
-  const { productionRounds, productionShifts, milkLots, updateProductionRound, updateMilkLot, addProductionRound, addProductionShift, forceAdvanceRoundStatus } = useApp();
+  const halloumiAttempts=useSaveOperationRef(new Map<string,{signature:string;request:StateMutation}>());
+  const { productionRounds, productionShifts, milkLots, updateProductionRound, updateMilkLot, addProductionRound, addProductionShift, forceAdvanceRoundStatus, commitProductionRecords } = useApp();
   const { showToast } = useToast();
 
   const [showNewShiftModal, setShowNewShiftModal] = useState(false);
@@ -197,7 +201,6 @@ export default function HalloumiTab({ selectedMilkLotId, canForceStage }: { sele
     if (pendingSaveHandlers.current.has('handleCreateShift')) return;
     pendingSaveHandlers.current.add('handleCreateShift');
     try {
-    try {
     if (!newShift.milkLotId) {
       showToast('error', 'Please select a milk lot');
       return;
@@ -225,15 +228,12 @@ export default function HalloumiTab({ selectedMilkLotId, canForceStage }: { sele
     setShowNewShiftModal(false);
     setNewShift({ milkLotId: activeMilkLot?.id || '', shiftNumber: 1, team: '', startedAt: new Date().toISOString().slice(0, 16) });
 
-    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
-
-    } finally { pendingSaveHandlers.current.delete('handleCreateShift'); }
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); } finally { pendingSaveHandlers.current.delete('handleCreateShift'); }
   };
 
   const handleCreateRound = async () => {
     if (pendingSaveHandlers.current.has('handleCreateRound')) return;
     pendingSaveHandlers.current.add('handleCreateRound');
-    try {
     try {
     if (!newRound.shiftId || newRound.plannedInput <= 0) {
       showToast('error', 'Please select a shift and enter a positive milk quantity');
@@ -268,15 +268,12 @@ export default function HalloumiTab({ selectedMilkLotId, canForceStage }: { sele
     setShowNewRoundModal(false);
     setNewRound({ shiftId: '', roundNumber: 1, plannedInput: 240, team: '' });
 
-    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
-
-    } finally { pendingSaveHandlers.current.delete('handleCreateRound'); }
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); } finally { pendingSaveHandlers.current.delete('handleCreateRound'); }
   };
 
   const handleStatusChange = async (roundId: string, newStatus: HalloumiStatus) => {
     if (pendingSaveHandlers.current.has('handleStatusChange')) return;
     pendingSaveHandlers.current.add('handleStatusChange');
-    try {
     try {
     const updates: any = { status: newStatus };
     
@@ -289,15 +286,12 @@ export default function HalloumiTab({ selectedMilkLotId, canForceStage }: { sele
     await updateProductionRound(roundId, updates);
     showToast('success', `Status: ${halloumiStatusLabels[newStatus]}`);
 
-    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
-
-    } finally { pendingSaveHandlers.current.delete('handleStatusChange'); }
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); } finally { pendingSaveHandlers.current.delete('handleStatusChange'); }
   };
 
   const handleRecordWeight = async () => {
     if (pendingSaveHandlers.current.has('handleRecordWeight')) return;
     pendingSaveHandlers.current.add('handleRecordWeight');
-    try {
     try {
     if (!selectedRound || weightInput <= 0) {
       showToast('error', 'Please enter a valid weight');
@@ -307,7 +301,7 @@ export default function HalloumiTab({ selectedMilkLotId, canForceStage }: { sele
     const round = halloumiRounds.find(item => item.id === selectedRound);
     const milkLot = round ? milkLots.find(lot => lot.id === round.milkLotId) : undefined;
     if (!round || !milkLot) return;
-    const weightDelta = weightInput - (round.outputWeight || 0);
+
     const existingPool = milkLot.halloumiPool || {
       batchId: getHalloumiBatchCode(milkLot.lotCode),
       milkLotId: milkLot.id,
@@ -319,36 +313,26 @@ export default function HalloumiTab({ selectedMilkLotId, canForceStage }: { sele
       roundsContributed: [],
     };
 
-    await updateProductionRound(selectedRound, {
-      outputWeight: weightInput,
-      status: 'weighed',
-    });
-    await updateMilkLot(milkLot.id, {
-      halloumiPool: {
-        ...existingPool,
-        batchId: existingPool.batchId || getHalloumiBatchCode(milkLot.lotCode),
-        totalProduced: Math.max(0, existingPool.totalProduced + weightDelta),
-        soldWeight: existingPool.soldWeight || 0,
-        usedInCrumbing: existingPool.usedInCrumbing || 0,
-        availableForCrumbing: Math.max(0, existingPool.availableForCrumbing || 0),
-        roundsContributed: existingPool.roundsContributed.includes(round.id)
-          ? existingPool.roundsContributed
-          : [...existingPool.roundsContributed, round.id],
-      },
-    });
+    const attemptKey=`weight:${round.id}`,signature=String(weightInput),previous=halloumiAttempts.current.get(attemptKey);
+    if(previous&&previous.signature!==signature)throw Error('Retry the earlier output quantity first so its save can be confirmed.');
+    const nextPool={...existingPool,...(!supabase?{totalProduced:Math.max(0,existingPool.totalProduced+weightInput-(round.outputWeight||0))}:{}),batchId:existingPool.batchId||getHalloumiBatchCode(milkLot.lotCode),roundsContributed:existingPool.roundsContributed.includes(round.id)?existingPool.roundsContributed:[...existingPool.roundsContributed,round.id]};
+    const request:StateMutation=previous?.request||{id:uuidv4(),groups:[
+      {key:'vejoy_productionRounds',records:[{id:round.id,before:round,after:{...round,outputWeight:weightInput,status:'weighed'}}]},
+      {key:'vejoy_milkLots',records:[{id:milkLot.id,before:milkLot,after:{...milkLot,halloumiPool:nextPool}}]},
+    ]};
+    halloumiAttempts.current.set(attemptKey,{signature,request});
+    try{await commitProductionRecords(request);}catch(error){if(!(error as {uncertain?:boolean}).uncertain)halloumiAttempts.current.delete(attemptKey);throw error;}
+    halloumiAttempts.current.delete(attemptKey);
     showToast('success', `Weight recorded: ${weightInput} kg`);
     setShowWeightModal(false);
     setWeightInput(0);
 
-    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
-
-    } finally { pendingSaveHandlers.current.delete('handleRecordWeight'); }
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); } finally { pendingSaveHandlers.current.delete('handleRecordWeight'); }
   };
 
   const handleVacuumPack = async () => {
     if (pendingSaveHandlers.current.has('handleVacuumPack')) return;
     pendingSaveHandlers.current.add('handleVacuumPack');
-    try {
     try {
     if (!selectedRound || vacuumPackInput <= 0) {
       showToast('error', 'Please enter a valid vacuum-packed quantity');
@@ -357,9 +341,11 @@ export default function HalloumiTab({ selectedMilkLotId, canForceStage }: { sele
     const round = halloumiRounds.find(item => item.id === selectedRound);
     const milkLot = round ? milkLots.find(lot => lot.id === round.milkLotId) : undefined;
     if (!round || !milkLot) return;
+    const attemptKey=`vacuum:${round.id}`,signature=String(vacuumPackInput),previous=halloumiAttempts.current.get(attemptKey);
+    if(previous&&previous.signature!==signature)throw Error('Retry the earlier vacuum-packed quantity first so its save can be confirmed.');
     const alreadyPacked = round.vacuumPackedWeight || 0;
     const remainingFromRound = Math.max(0, (round.outputWeight || 0) - alreadyPacked);
-    if (vacuumPackInput > remainingFromRound) {
+    if (!previous && vacuumPackInput > remainingFromRound) {
       showToast('error', `Only ${remainingFromRound.toFixed(2)} kg remains available from this round`);
       return;
     }
@@ -368,34 +354,22 @@ export default function HalloumiTab({ selectedMilkLotId, canForceStage }: { sele
       showToast('error', 'Record the Halloumi output weight before vacuum packing');
       return;
     }
-    const poolAvailable = Math.max(0, existingPool.availableForCrumbing || 0);
 
-    await updateProductionRound(selectedRound, {
-      status: 'vacuum_packed',
-      vacuumPackedWeight: alreadyPacked + vacuumPackInput,
-    });
-    await updateMilkLot(milkLot.id, {
-      halloumiPool: {
-        ...existingPool,
-        vacuumPacked: existingPool.vacuumPacked + vacuumPackInput,
-        soldWeight: existingPool.soldWeight || 0,
-        usedInCrumbing: existingPool.usedInCrumbing || 0,
-        availableForCrumbing: poolAvailable + vacuumPackInput,
-      },
-    });
+
+    const request:StateMutation=previous?.request||{id:uuidv4(),groups:[{key:'vejoy_productionRounds',records:[{id:round.id,before:round,after:{...round,status:'vacuum_packed',vacuumPackedWeight:alreadyPacked+vacuumPackInput}}]},...(!supabase?[{key:'vejoy_milkLots',records:[{id:milkLot.id,before:milkLot,after:{...milkLot,halloumiPool:{...existingPool,vacuumPacked:existingPool.vacuumPacked+vacuumPackInput,availableForCrumbing:Math.max(0,existingPool.availableForCrumbing||0)+vacuumPackInput}}}]}]:[])]};
+    halloumiAttempts.current.set(attemptKey,{signature,request});
+    try{await commitProductionRecords(request);}catch(error){if(!(error as {uncertain?:boolean}).uncertain)halloumiAttempts.current.delete(attemptKey);throw error;}
+    halloumiAttempts.current.delete(attemptKey);
     showToast('success', `${vacuumPackInput.toFixed(2)} kg vacuumed and stored in the Halloumi pool`);
     setShowVacuumPackModal(false);
     setVacuumPackInput(0);
 
-    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
-
-    } finally { pendingSaveHandlers.current.delete('handleVacuumPack'); }
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); } finally { pendingSaveHandlers.current.delete('handleVacuumPack'); }
   };
 
   const handleRecordSale = async () => {
     if (pendingSaveHandlers.current.has('handleRecordSale')) return;
     pendingSaveHandlers.current.add('handleRecordSale');
-    try {
     try {
     if (saleInput <= 0) {
       showToast('error', 'Enter a valid quantity sold');
@@ -423,9 +397,7 @@ export default function HalloumiTab({ selectedMilkLotId, canForceStage }: { sele
     setShowSaleModal(false);
     setSaleInput(0);
 
-    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
-
-    } finally { pendingSaveHandlers.current.delete('handleRecordSale'); }
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); } finally { pendingSaveHandlers.current.delete('handleRecordSale'); }
   };
 
   const getActionButtons = (round: any) => {

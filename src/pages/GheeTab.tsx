@@ -1,4 +1,7 @@
 import {useRef as useSaveOperationRef} from 'react';
+import {v4 as uuidv4} from 'uuid';
+import type {StateMutation} from '../lib/persistStateRecords';
+import type {RecordEdit} from '../traceability/server/commit';
 import { useRef, useState } from 'react';
 import { Plus, Package, CheckCircle2, AlertTriangle, XCircle } from 'lucide-react';
 import { useApp } from '../store/AppContext';
@@ -50,7 +53,8 @@ interface GheeTabProps {
 
 export default function GheeTab({ selectedMilkLotId }: GheeTabProps) {
   const pendingSaveHandlers = useSaveOperationRef(new Set<string>());
-  const { productionRounds, milkLots, creamLots, updateProductionRound, updateMilkLot, addProductionRound, createGheeRound } = useApp();
+  const gheePackingAttempt=useSaveOperationRef<{signature:string;request:StateMutation}|null>(null);
+  const { productionRounds, milkLots, creamLots, updateProductionRound, updateMilkLot, addProductionRound, createGheeRound, commitProductionRecords } = useApp();
   const { showToast } = useToast();
   const currentRole = typeof window === 'undefined' ? '' : window.localStorage.getItem('vejoy_user_role')?.toLowerCase() || '';
   const canRunSupervisorCheck = currentRole === 'admin' || currentRole === 'owner';
@@ -153,7 +157,6 @@ export default function GheeTab({ selectedMilkLotId }: GheeTabProps) {
   const handleCreateRound = async () => {
     if (pendingSaveHandlers.current.has('handleCreateRound')) return;
     pendingSaveHandlers.current.add('handleCreateRound');
-    try {
     try {
     if (creatingRound.current) return;
     if (!newRound.roundDate || !newRound.butterSource || !Number.isFinite(newRound.butterInput) || newRound.butterInput <= 0) {
@@ -304,28 +307,22 @@ export default function GheeTab({ selectedMilkLotId }: GheeTabProps) {
       setIsCreatingRound(false);
     }
 
-    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
-
-    } finally { pendingSaveHandlers.current.delete('handleCreateRound'); }
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); } finally { pendingSaveHandlers.current.delete('handleCreateRound'); }
   };
 
   const handleStatusChange = async (roundId: string, newStatus: GheeStatus) => {
     if (pendingSaveHandlers.current.has('handleStatusChange')) return;
     pendingSaveHandlers.current.add('handleStatusChange');
     try {
-    try {
     await updateProductionRound(roundId, { status: newStatus });
     showToast('success', `Status: ${gheeStatusLabels[newStatus]}`);
 
-    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
-
-    } finally { pendingSaveHandlers.current.delete('handleStatusChange'); }
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); } finally { pendingSaveHandlers.current.delete('handleStatusChange'); }
   };
 
   const handleSupervisorCheck = async (roundId: string) => {
     if (pendingSaveHandlers.current.has('handleSupervisorCheck')) return;
     pendingSaveHandlers.current.add('handleSupervisorCheck');
-    try {
     try {
     if (!canRunSupervisorCheck) {
       showToast('error', 'Only an admin or owner can complete the Ghee supervisor check');
@@ -337,15 +334,12 @@ export default function GheeTab({ selectedMilkLotId }: GheeTabProps) {
     });
     showToast('success', 'Supervisor check completed');
 
-    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
-
-    } finally { pendingSaveHandlers.current.delete('handleSupervisorCheck'); }
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); } finally { pendingSaveHandlers.current.delete('handleSupervisorCheck'); }
   };
 
   const handleDiscard = async () => {
     if (pendingSaveHandlers.current.has('handleDiscard')) return;
     pendingSaveHandlers.current.add('handleDiscard');
-    try {
     try {
     if (!selectedRound || !discardForm.reason || !discardForm.responsible) {
       showToast('error', 'Please fill all fields');
@@ -363,15 +357,12 @@ export default function GheeTab({ selectedMilkLotId }: GheeTabProps) {
     setShowDiscardModal(false);
     setDiscardForm({ reason: '', responsible: '' });
 
-    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
-
-    } finally { pendingSaveHandlers.current.delete('handleDiscard'); }
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); } finally { pendingSaveHandlers.current.delete('handleDiscard'); }
   };
 
   const handlePack = async () => {
     if (pendingSaveHandlers.current.has('handlePack')) return;
     pendingSaveHandlers.current.add('handlePack');
-    try {
     try {
     const definition = gheeSkuByCode[packingForm.sku];
     if (!selectedRound || !definition || packingForm.buckets <= 0) {
@@ -398,11 +389,12 @@ export default function GheeTab({ selectedMilkLotId }: GheeTabProps) {
     const actualYield = calculateActualYield({ ...round, packedSkus: newPacking });
     const yieldDelta = actualYield - previousYield;
 
-    await updateProductionRound(selectedRound, {
+    const roundEdits:RecordEdit[]=[{id:round.id,before:round,after:{...round,
       packedSkus: newPacking,
       outputWeight: actualYield,
       status: 'packed',
-    });
+    }}];
+    const milkEdits:RecordEdit[]=[];
 
     const milkLot = milkLots.find(lot => lot.id === round.milkLotId);
     if (milkLot && yieldDelta !== 0) {
@@ -415,7 +407,7 @@ export default function GheeTab({ selectedMilkLotId }: GheeTabProps) {
         availableBalance: 0,
         roundsContributed: [],
       };
-      await updateMilkLot(milkLot.id, {
+      milkEdits.push({id:milkLot.id,before:milkLot,after:{...milkLot,
         gheePool: {
           ...existingPool,
           batchId: existingPool.batchId || getGheeBatchCode(milkLot.lotCode),
@@ -433,22 +425,25 @@ export default function GheeTab({ selectedMilkLotId }: GheeTabProps) {
             ? existingPool.roundsContributed
             : [...existingPool.roundsContributed, round.id],
         },
-      });
+      }});
     }
+    const signature=JSON.stringify({round:round.id,...packingForm});
+    if(gheePackingAttempt.current&&gheePackingAttempt.current.signature!==signature)throw Error('Retry the earlier packing quantities first so an uncertain save cannot be duplicated.');
+    const request:StateMutation=gheePackingAttempt.current?.request||{id:uuidv4(),groups:[{key:'vejoy_productionRounds',records:roundEdits},...(milkEdits.length?[{key:'vejoy_milkLots',records:milkEdits}]:[])]};
+    gheePackingAttempt.current={signature,request};
+    try{await commitProductionRecords(request);}catch(error){if(!(error as {uncertain?:boolean}).uncertain)gheePackingAttempt.current=null;throw error;}
+    gheePackingAttempt.current=null;
 
     showToast('success', `Packed: ${cases} cases + ${looseBuckets} loose buckets`);
     setShowPackingModal(false);
     setPackingForm({ sku: '', buckets: 0 });
 
-    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
-
-    } finally { pendingSaveHandlers.current.delete('handlePack'); }
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); } finally { pendingSaveHandlers.current.delete('handlePack'); }
   };
 
   const handleCloseProduction = async (roundId: string) => {
     if (pendingSaveHandlers.current.has('handleCloseProduction')) return;
     pendingSaveHandlers.current.add('handleCloseProduction');
-    try {
     try {
     const round = gheeRounds.find(r => r.id === roundId);
     if (!round) return;
@@ -466,9 +461,7 @@ export default function GheeTab({ selectedMilkLotId }: GheeTabProps) {
 
     showToast('success', `Production closed. Moisture loss: ${moistureLoss.toFixed(2)} kg`);
 
-    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
-
-    } finally { pendingSaveHandlers.current.delete('handleCloseProduction'); }
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); } finally { pendingSaveHandlers.current.delete('handleCloseProduction'); }
   };
 
   const openPacking = (roundId: string) => {

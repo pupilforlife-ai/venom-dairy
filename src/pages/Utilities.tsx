@@ -59,7 +59,6 @@ export default function Utilities() {
     if (pendingSaveHandlers.current.has('handleLogUtility')) return;
     pendingSaveHandlers.current.add('handleLogUtility');
     try {
-    try {
     if (!newUtility.quantity || !newUtility.periodStart || !newUtility.periodEnd) {
       showToast('error', 'Please fill in all required fields');
       return;
@@ -90,9 +89,7 @@ export default function Utilities() {
       notes: '',
     });
 
-    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
-
-    } finally { pendingSaveHandlers.current.delete('handleLogUtility'); }
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); } finally { pendingSaveHandlers.current.delete('handleLogUtility'); }
   };
 
   // Auto-set UOM based on type

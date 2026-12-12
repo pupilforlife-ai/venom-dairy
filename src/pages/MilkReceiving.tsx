@@ -114,7 +114,6 @@ export default function MilkReceiving() {
     if (pendingSaveHandlers.current.has('handleCreateLot')) return;
     pendingSaveHandlers.current.add('handleCreateLot');
     try {
-    try {
     if (milkLots.some(lot=>lot.lotCode===newLot.lotCode.trim())) { showToast('error','This milk lot already exists. Select it instead of creating a duplicate.'); return; }
     if (!newLot.lotCode) {
       showToast('error', 'Please enter a lot code');
@@ -168,9 +167,7 @@ export default function MilkReceiving() {
       invoiceNo: '', deliveryNoteNo: '',
     });
 
-    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
-
-    } finally { pendingSaveHandlers.current.delete('handleCreateLot'); }
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); } finally { pendingSaveHandlers.current.delete('handleCreateLot'); }
   };
 
   const toggleExpand = (lotId: string) => {
@@ -253,7 +250,6 @@ export default function MilkReceiving() {
     if (pendingSaveHandlers.current.has('handleUpdateLot')) return;
     pendingSaveHandlers.current.add('handleUpdateLot');
     try {
-    try {
     const lot = milkLots.find((item) => item.id === editingLotId);
     if (!lot || !editLot.lotCode.trim()) {
       showToast('error', 'Enter a lot code');
@@ -307,9 +303,7 @@ export default function MilkReceiving() {
     showToast('success', `Milk lot ${editLot.lotCode.trim()} updated`);
     setShowEditLotModal(false);
 
-    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
-
-    } finally { pendingSaveHandlers.current.delete('handleUpdateLot'); }
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); } finally { pendingSaveHandlers.current.delete('handleUpdateLot'); }
   };
 
   const openMilkSale = (lot: typeof milkLots[number]) => {
@@ -321,7 +315,6 @@ export default function MilkReceiving() {
   const handleMilkSale = async () => {
     if (pendingSaveHandlers.current.has('handleMilkSale')) return;
     pendingSaveHandlers.current.add('handleMilkSale');
-    try {
     try {
     const lot = milkLots.find((item) => item.id === selectedLot);
     if (!lot || milkSale.quantity <= 0 || !milkSale.customer.trim() || !milkSale.saleDate) {
@@ -366,9 +359,7 @@ export default function MilkReceiving() {
     showToast('success', `${milkSale.quantity.toLocaleString()} L sale recorded from ${sourceSummary}`);
     setShowMilkSaleModal(false);
 
-    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
-
-    } finally { pendingSaveHandlers.current.delete('handleMilkSale'); }
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); } finally { pendingSaveHandlers.current.delete('handleMilkSale'); }
   };
 
   const openCloseLot = (lot: typeof milkLots[number]) => {
@@ -383,7 +374,6 @@ export default function MilkReceiving() {
   const handleCloseLot = async () => {
     if (pendingSaveHandlers.current.has('handleCloseLot')) return;
     pendingSaveHandlers.current.add('handleCloseLot');
-    try {
     try {
     const lot = milkLots.find((item) => item.id === selectedLot);
     if (!lot) return;
@@ -442,15 +432,12 @@ export default function MilkReceiving() {
     setWeeklyCipSupervisorConfirmed(false);
     setWeeklyCipCompletedSteps([]);
 
-    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
-
-    } finally { pendingSaveHandlers.current.delete('handleCloseLot'); }
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); } finally { pendingSaveHandlers.current.delete('handleCloseLot'); }
   };
 
   const handleReceiveCream = async () => {
     if (pendingSaveHandlers.current.has('handleReceiveCream')) return;
     pendingSaveHandlers.current.add('handleReceiveCream');
-    try {
     try {
     if (creamReceiptQuantity === null || creamReceiptQuantity <= 0 || !creamReceipt.receivedFrom.trim() || creamReceipt.receivingTemp === 0 || creamReceipt.receivingPh === 0) {
       showToast('error', 'Enter quantity, received from, temperature, and pH');
@@ -482,9 +469,7 @@ export default function MilkReceiving() {
     setShowReceiveCreamModal(false);
     setCreamReceipt({ quantity: '', receivedFrom: '', receivingTemp: 0, receivingPh: 0, storageLocation: 'container', remarks: '' });
 
-    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
-
-    } finally { pendingSaveHandlers.current.delete('handleReceiveCream'); }
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); } finally { pendingSaveHandlers.current.delete('handleReceiveCream'); }
   };
 
   // Format date

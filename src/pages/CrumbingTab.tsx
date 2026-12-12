@@ -631,7 +631,6 @@ export default function CrumbingTab({ crumbingBatches, setCrumbingBatches, selec
     if (pendingSaveHandlers.current.has('handleCreateBatch')) return;
     pendingSaveHandlers.current.add('handleCreateBatch');
     try {
-    try {
     const isManualSpp = newBatchForm.type === 'SPP' && newBatchForm.sourceBatchId === 'manual';
     const isPendingJp = newBatchForm.type === 'JP' && newBatchForm.sourceBatchId === 'pending';
     if ((!newBatchForm.sourceBatchId || ((isManualSpp || isPendingJp) && !newBatchForm.manualOrigin.trim())) || !newBatchForm.crumbingTeam.trim()) {
@@ -768,9 +767,7 @@ export default function CrumbingTab({ crumbingBatches, setCrumbingBatches, selec
     }
     setNewBatchForm({ type: 'SPP', sourceBatchId: '', manualPaneerWeightKg: 0, manualOrigin: '', halloumiWeightKg: 0, crumbingTeam: '' });
 
-    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
-
-    } finally { pendingSaveHandlers.current.delete('handleCreateBatch'); }
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); } finally { pendingSaveHandlers.current.delete('handleCreateBatch'); }
   };
 
   const getClubEligibleSppBatches = () => crumbingBatches
@@ -789,7 +786,6 @@ export default function CrumbingTab({ crumbingBatches, setCrumbingBatches, selec
   const handleClubSppBatches = async () => {
     if (pendingSaveHandlers.current.has('handleClubSppBatches')) return;
     pendingSaveHandlers.current.add('handleClubSppBatches');
-    try {
     try {
     const selected = getClubEligibleSppBatches().filter(batch => clubSppBatchIds.includes(batch.id));
     if (selected.length < 2) {
@@ -872,9 +868,7 @@ export default function CrumbingTab({ crumbingBatches, setCrumbingBatches, selec
     setShowClubSppModal(false);
     showToast('success', `Clubbed ${selected.length} SPP batches · ${traysCrumbed} trays ready for combined packing`);
 
-    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
-
-    } finally { pendingSaveHandlers.current.delete('handleClubSppBatches'); }
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); } finally { pendingSaveHandlers.current.delete('handleClubSppBatches'); }
   };
 
   const getEligibleCombinedPackingBatches = (type: CrumbingType) =>
@@ -896,7 +890,6 @@ export default function CrumbingTab({ crumbingBatches, setCrumbingBatches, selec
   const handleCombinedPacking = async () => {
     if (pendingSaveHandlers.current.has('handleCombinedPacking')) return;
     pendingSaveHandlers.current.add('handleCombinedPacking');
-    try {
     try {
     if (!combinedPackType) {
       showToast('error', 'Select a crumbing product to pack');
@@ -997,15 +990,12 @@ export default function CrumbingTab({ crumbingBatches, setCrumbingBatches, selec
     setCombinedPackForm({ traysPacked: 0, sku: '', cases: 0, loose: 0, packedBy: '' });
     showToast('success', `Packed ${combinedRun.traysPacked} trays from ${allocations.length} ${combinedPackType} batches using FIFO`);
 
-    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
-
-    } finally { pendingSaveHandlers.current.delete('handleCombinedPacking'); }
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); } finally { pendingSaveHandlers.current.delete('handleCombinedPacking'); }
   };
 
   const handleCompleteProduction = async () => {
     if (pendingSaveHandlers.current.has('handleCompleteProduction')) return;
     pendingSaveHandlers.current.add('handleCompleteProduction');
-    try {
     try {
     if (!selectedBatch) return;
     const batch = crumbingBatches.find(item => item.id === selectedBatch);
@@ -1064,15 +1054,12 @@ export default function CrumbingTab({ crumbingBatches, setCrumbingBatches, selec
     });
     showToast('success', `Production completed · ${normalizedWeightCrumbedKg.toFixed(2)} kg crumbed · ${normalizedBalanceWeightKg.toFixed(2)} kg returned to source`);
 
-    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
-
-    } finally { pendingSaveHandlers.current.delete('handleCompleteProduction'); }
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); } finally { pendingSaveHandlers.current.delete('handleCompleteProduction'); }
   };
 
   const handleCompleteJpPrepping = async (batch: CrumbingBatch) => {
     if (pendingSaveHandlers.current.has('handleCompleteJpPrepping')) return;
     pendingSaveHandlers.current.add('handleCompleteJpPrepping');
-    try {
     try {
     if (batch.type !== 'JP') return;
     const source = intermediateLots.find(lot => lot.id === batch.sourceBatchId);
@@ -1157,15 +1144,12 @@ export default function CrumbingTab({ crumbingBatches, setCrumbingBatches, selec
     setJpFillingForm({ damagedPieces: 0, traysFilled: 0, filledBy: jpPrepForm.preparedBy.trim(), creamCheeseLeftoverKg: 0, creamCheeseBalanceRecorded: false, creamCheeseDisposition: 'none' });
     showToast('success', `JP preparation completed · ${goodPieces * 2} crumbable jalapeño halves · ${pan111InputKg.toFixed(2)} kg PAN111 used`);
 
-    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
-
-    } finally { pendingSaveHandlers.current.delete('handleCompleteJpPrepping'); }
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); } finally { pendingSaveHandlers.current.delete('handleCompleteJpPrepping'); }
   };
 
   const handleAddJpCreamCheeseMake = async (batch: CrumbingBatch) => {
     if (pendingSaveHandlers.current.has('handleAddJpCreamCheeseMake')) return;
     pendingSaveHandlers.current.add('handleAddJpCreamCheeseMake');
-    try {
     try {
     const prep = batch.jpPrepping;
     const pan111InputKg = Math.max(0, Number(additionalCreamCheesePan111Kg) || 0);
@@ -1224,15 +1208,12 @@ export default function CrumbingTab({ crumbingBatches, setCrumbingBatches, selec
     setJpFillingForm(current => ({ ...current, creamCheeseBalanceRecorded: false }));
     showToast('success', `Additional cream cheese recorded · ${pan111InputKg.toFixed(2)} kg PAN111 produced ${totalMadeKg.toFixed(2)} kg`);
 
-    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
-
-    } finally { pendingSaveHandlers.current.delete('handleAddJpCreamCheeseMake'); }
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); } finally { pendingSaveHandlers.current.delete('handleAddJpCreamCheeseMake'); }
   };
 
   const handleLinkJpPan111Source = async (batch: CrumbingBatch) => {
     if (pendingSaveHandlers.current.has('handleLinkJpPan111Source')) return;
     pendingSaveHandlers.current.add('handleLinkJpPan111Source');
-    try {
     try {
     const source = intermediateLots.find(lot => lot.id === jpSourceLinkSelection && lot.productId === 'pan111');
     if (!batch.pan111SourcePending || !source) {
@@ -1258,15 +1239,12 @@ export default function CrumbingTab({ crumbingBatches, setCrumbingBatches, selec
     setJpSourceLinkSelection('');
     showToast('success', `PAN111 source linked to ${source.lotCode}${shouldDeductNow ? ` and ${pan111RecordedKg.toFixed(2)} kg reconciled` : ''}`);
 
-    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
-
-    } finally { pendingSaveHandlers.current.delete('handleLinkJpPan111Source'); }
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); } finally { pendingSaveHandlers.current.delete('handleLinkJpPan111Source'); }
   };
 
   const handleCompleteJpFilling = async (batch: CrumbingBatch) => {
     if (pendingSaveHandlers.current.has('handleCompleteJpFilling')) return;
     pendingSaveHandlers.current.add('handleCompleteJpFilling');
-    try {
     try {
     const crumbablePieces = batch.jpPrepping?.crumbablePieces || 0;
     if (batch.type !== 'JP' || crumbablePieces <= 0) return;
@@ -1320,9 +1298,7 @@ export default function CrumbingTab({ crumbingBatches, setCrumbingBatches, selec
     });
     showToast('success', `Cheese filling completed and frozen · ${filledPieces} filled pieces in ${jpFillingForm.traysFilled} trays`);
 
-    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
-
-    } finally { pendingSaveHandlers.current.delete('handleCompleteJpFilling'); }
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); } finally { pendingSaveHandlers.current.delete('handleCompleteJpFilling'); }
   };
 
   const updateJpCrumbingDraft = async (batch: CrumbingBatch, changes: Partial<typeof jpCrumbingForm>) => {
@@ -1362,7 +1338,6 @@ export default function CrumbingTab({ crumbingBatches, setCrumbingBatches, selec
   const handleCompleteJpCrumbing = async (batch: CrumbingBatch) => {
     if (pendingSaveHandlers.current.has('handleCompleteJpCrumbing')) return;
     pendingSaveHandlers.current.add('handleCompleteJpCrumbing');
-    try {
     try {
     const filledPieces = batch.jpFilling?.filledPieces || 0;
     const { damagedPieces, traysCrumbed, crumbedBy, predustMultiplier, batterMultiplier, breadingMultiplier } = jpCrumbingForm;
@@ -1415,9 +1390,7 @@ export default function CrumbingTab({ crumbingBatches, setCrumbingBatches, selec
     });
     showToast('success', `JP crumbing completed · ${finalCrumbedPieces} pieces in ${traysCrumbed} trays. Freeze before frying.`);
 
-    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
-
-    } finally { pendingSaveHandlers.current.delete('handleCompleteJpCrumbing'); }
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); } finally { pendingSaveHandlers.current.delete('handleCompleteJpCrumbing'); }
   };
 
   const updateHcpCrumbingDraft = async (batch: CrumbingBatch, changes: Partial<typeof hcpCrumbingForm>) => {
@@ -1433,22 +1406,18 @@ export default function CrumbingTab({ crumbingBatches, setCrumbingBatches, selec
     if (pendingSaveHandlers.current.has('handleCompleteHcpCrumbing')) return;
     pendingSaveHandlers.current.add('handleCompleteHcpCrumbing');
     try {
-    try {
       const updates = buildHcpCompletionUpdates(batch, hcpCrumbingForm, new Date().toISOString(), window.localStorage.getItem('vejoy_user_username') || hcpCrumbingForm.crumbedBy.trim());
       if (updates.hcpBalanceDisposition === 'chiller' && !milkLots.find(lot => lot.id === batch.sourceBatchId)?.halloumiPool) throw new Error('The source Halloumi pool is missing; review it before returning the balance to the chiller.');
       await updateCrumbingBatch(batch.id, updates);
       if (updates.hcpBalanceDisposition === 'chiller') await recordHcpChillerReturn({ ...batch, ...updates });
       setShowHcpCompletionModal(false);
       showToast('success', `HCP crumbing completed · ${hcpCrumbingForm.traysCrumbed} trays ready to freeze`);
-    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Could not complete HCP crumbing'); }
-
-    } finally { pendingSaveHandlers.current.delete('handleCompleteHcpCrumbing'); }
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Could not complete HCP crumbing'); } finally { pendingSaveHandlers.current.delete('handleCompleteHcpCrumbing'); }
   };
 
   const handleFreeze = async (batchId: string) => {
     if (pendingSaveHandlers.current.has('handleFreeze')) return;
     pendingSaveHandlers.current.add('handleFreeze');
-    try {
     try {
     const batch = crumbingBatches.find(item => item.id === batchId);
     if (batch?.type === 'SPP' && !batch.productionCompletedAt) {
@@ -1464,15 +1433,12 @@ export default function CrumbingTab({ crumbingBatches, setCrumbingBatches, selec
     ));
     showToast('success', 'Batch frozen');
 
-    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
-
-    } finally { pendingSaveHandlers.current.delete('handleFreeze'); }
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); } finally { pendingSaveHandlers.current.delete('handleFreeze'); }
   };
 
   const handleStartFrying = async () => {
     if (pendingSaveHandlers.current.has('handleStartFrying')) return;
     pendingSaveHandlers.current.add('handleStartFrying');
-    try {
     try {
     if (!selectedBatch || trayForm.traysFried <= 0) {
       showToast('error', 'Please enter valid tray count');
@@ -1505,15 +1471,12 @@ export default function CrumbingTab({ crumbingBatches, setCrumbingBatches, selec
     setShowTrayModal(false);
     setTrayForm({ traysFried: 0, fryingTeam: '', fryTemperature: 185, fryTime: 20 });
 
-    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
-
-    } finally { pendingSaveHandlers.current.delete('handleStartFrying'); }
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); } finally { pendingSaveHandlers.current.delete('handleStartFrying'); }
   };
 
   const handlePack = async () => {
     if (pendingSaveHandlers.current.has('handlePack')) return;
     pendingSaveHandlers.current.add('handlePack');
-    try {
     try {
     if (!selectedBatch || packForm.traysPacked <= 0 || !packForm.sku || packForm.cases < 0 || packForm.loose < 0) {
       showToast('error', 'Select a SKU and enter valid tray and pack quantities');
@@ -1558,24 +1521,19 @@ export default function CrumbingTab({ crumbingBatches, setCrumbingBatches, selec
     setShowPackModal(false);
     setPackForm({ traysPacked: 0, sku: '', cases: 0, loose: 0 });
 
-    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
-
-    } finally { pendingSaveHandlers.current.delete('handlePack'); }
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); } finally { pendingSaveHandlers.current.delete('handlePack'); }
   };
 
   const handleHandOver = async (batchId: string) => {
     if (pendingSaveHandlers.current.has('handleHandOver')) return;
     pendingSaveHandlers.current.add('handleHandOver');
     try {
-    try {
     await setCrumbingBatches(crumbingBatches.map(b =>
       b.id === batchId ? { ...b, status: 'handed_over' } : b
     ));
     showToast('success', 'Batch handed over');
 
-    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
-
-    } finally { pendingSaveHandlers.current.delete('handleHandOver'); }
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); } finally { pendingSaveHandlers.current.delete('handleHandOver'); }
   };
 
   const getActionButtons = (batch: CrumbingBatch) => {

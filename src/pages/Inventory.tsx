@@ -203,7 +203,6 @@ export default function Inventory() {
     if (pendingSaveHandlers.current.has('handleTransfer')) return;
     pendingSaveHandlers.current.add('handleTransfer');
     try {
-    try {
     const [kind, id] = transferTarget.split('|') as [TransferKind | undefined, string | undefined];
     if (!kind || !id || !transferDestination) {
       showToast('error', 'Select stock and a destination before transferring');
@@ -227,9 +226,7 @@ export default function Inventory() {
     setTransferTarget('');
     setTransferDestination('');
 
-    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
-
-    } finally { pendingSaveHandlers.current.delete('handleTransfer'); }
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); } finally { pendingSaveHandlers.current.delete('handleTransfer'); }
   };
 
   const selectedTransferLabel = (() => {

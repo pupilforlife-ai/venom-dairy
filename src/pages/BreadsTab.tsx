@@ -71,7 +71,6 @@ export default function BreadsTab() {
     if (pendingSaveHandlers.current.has('createBatch')) return;
     pendingSaveHandlers.current.add('createBatch');
     try {
-    try {
     if (!Number.isFinite(flourKg) || flourKg <= 0) {
       showToast('error', 'Enter a flour quantity greater than zero');
       return;
@@ -95,9 +94,7 @@ export default function BreadsTab() {
     setFlourKg(12.5);
     showToast('success', `${batchProduct} dough batch created`);
 
-    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
-
-    } finally { pendingSaveHandlers.current.delete('createBatch'); }
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); } finally { pendingSaveHandlers.current.delete('createBatch'); }
   };
 
   const toggleIngredient = async (batchId: string, ingredientId: string) => {
@@ -123,7 +120,6 @@ export default function BreadsTab() {
     if (pendingSaveHandlers.current.has('createProductionRound')) return;
     pendingSaveHandlers.current.add('createProductionRound');
     try {
-    try {
     const batch = batches.find(item => item.id === selectedBatchId);
     if (!batch) return;
     const cratesSent = Number(roundForm.cratesSent) || 0;
@@ -145,9 +141,7 @@ export default function BreadsTab() {
     setShowRoundModal(false);
     showToast('success', `${batch.product} production round ${round.roundNumber} recorded`);
 
-    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
-
-    } finally { pendingSaveHandlers.current.delete('createProductionRound'); }
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); } finally { pendingSaveHandlers.current.delete('createProductionRound'); }
   };
 
   const recordPacking = async () => {

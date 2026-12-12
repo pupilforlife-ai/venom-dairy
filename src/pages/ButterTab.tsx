@@ -1,4 +1,6 @@
 import {useRef as useSaveOperationRef} from 'react';
+import type {StateMutation} from '../lib/persistStateRecords';
+import type {RecordEdit} from '../traceability/server/commit';
 import { useRef, useState } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import { Plus, Package, CheckCircle2 } from 'lucide-react';
@@ -74,7 +76,9 @@ const blendedButterStatuses = ['pubbb_pool', 'psbbb_pool', 'bb05_pool'];
 
 export default function ButterTab({ selectedMilkLotId }: { selectedMilkLotId: string }) {
   const pendingSaveHandlers = useSaveOperationRef(new Set<string>());
-  const { productionRounds, milkLots, creamLots, butterLotClosures, closeButterLot, updateProductionRound, addProductionRound, updateMilkLot, updateCreamLot, recordButterLoss, recordButterOutput } = useApp();
+  const blendAttempt=useRef<{signature:string;request:StateMutation}|null>(null);
+  const butterPackAttempt=useRef<{signature:string;request:StateMutation}|null>(null);
+  const { productionRounds, milkLots, creamLots, butterLotClosures, closeButterLot, updateProductionRound, addProductionRound, updateMilkLot, updateCreamLot, recordButterLoss, recordButterOutput, commitProductionRecords } = useApp();
   const { showToast } = useToast();
   const currentRole = typeof window === 'undefined' ? '' : window.localStorage.getItem('vejoy_user_role')?.toLowerCase() || '';
   const currentActor = typeof window === 'undefined' ? currentRole || 'User' : window.localStorage.getItem('vejoy_user_username') || currentRole || 'User';
@@ -321,7 +325,6 @@ export default function ButterTab({ selectedMilkLotId }: { selectedMilkLotId: st
     if (pendingSaveHandlers.current.has('handleCreateRound')) return;
     pendingSaveHandlers.current.add('handleCreateRound');
     try {
-    try {
     if (!newRound.roundDate || (newRound.creamSource === 'internal' && !newRound.milkLotId) || !newRound.creamLotId || inputCreamQuantity === null || inputCreamQuantity <= 0) {
       showToast('error', 'Please fill all required fields');
       return;
@@ -417,28 +420,22 @@ export default function ButterTab({ selectedMilkLotId }: { selectedMilkLotId: st
     setShowNewRoundModal(false);
     setNewRound({ roundDate: new Date().toISOString().slice(0, 10), milkLotId: '', roundNumber: 1, creamSource: 'internal', creamLotId: '', inputQuantity: '', team: '' });
 
-    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
-
-    } finally { pendingSaveHandlers.current.delete('handleCreateRound'); }
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); } finally { pendingSaveHandlers.current.delete('handleCreateRound'); }
   };
 
   const handleStatusChange = async (roundId: string, newStatus: ButterStatus) => {
     if (pendingSaveHandlers.current.has('handleStatusChange')) return;
     pendingSaveHandlers.current.add('handleStatusChange');
     try {
-    try {
     await updateProductionRound(roundId, { status: newStatus });
     showToast('success', `Status: ${butterStatusLabels[newStatus]}`);
 
-    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
-
-    } finally { pendingSaveHandlers.current.delete('handleStatusChange'); }
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); } finally { pendingSaveHandlers.current.delete('handleStatusChange'); }
   };
 
   const handleRecordOutput = async () => {
     if (pendingSaveHandlers.current.has('handleRecordOutput')) return;
     pendingSaveHandlers.current.add('handleRecordOutput');
-    try {
     try {
     if (savingOutput.current || !selectedRound) return;
     if (!Number.isFinite(outputForm.butterOutput) || outputForm.butterOutput <= 0 || !Number.isFinite(outputForm.buttermilkOutput) || outputForm.buttermilkOutput < 0) {
@@ -457,9 +454,7 @@ export default function ButterTab({ selectedMilkLotId }: { selectedMilkLotId: st
     } catch (error) { showToast('error', error instanceof Error ? error.message : 'Butter output was not confirmed'); }
     finally { savingOutput.current = false; setRecordingOutput(false); }
 
-    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
-
-    } finally { pendingSaveHandlers.current.delete('handleRecordOutput'); }
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); } finally { pendingSaveHandlers.current.delete('handleRecordOutput'); }
   };
 
   const openBlending = (pool: ButterPoolView) => {
@@ -478,7 +473,6 @@ export default function ButterTab({ selectedMilkLotId }: { selectedMilkLotId: st
     if (pendingSaveHandlers.current.has('handleBlending')) return;
     pendingSaveHandlers.current.add('handleBlending');
     try {
-    try {
     const internalQuantity = blendingForm.internalButterQuantity || 0;
     const externalQuantity = blendingForm.externalButterQuantity || 0;
     const totalButter = internalQuantity + externalQuantity;
@@ -486,6 +480,12 @@ export default function ButterTab({ selectedMilkLotId }: { selectedMilkLotId: st
       showToast('error', 'Select an internal or external butter pool and enter its quantity');
       return;
     }
+    const signature=JSON.stringify({internal:blendingForm.internalButterPoolId,external:blendingForm.externalButterPoolId,internalQuantity,externalQuantity,salted:blendingForm.isSalted});
+    if(blendAttempt.current&&blendAttempt.current.signature!==signature)throw Error('Retry the earlier blend quantities first so an uncertain save cannot consume butter twice.');
+    const recipe = calculateButterBlendRecipe(totalButter, blendingForm.isSalted);
+    const poolStatus = blendingForm.isSalted ? 'psbbb_pool' : 'pubbb_pool';
+    let request=blendAttempt.current?.request;
+    if(!request){
     const internalPool = internalQuantity > 0 ? availableDirectPools.find(pool => pool.id === blendingForm.internalButterPoolId && pool.origin === 'internal') : undefined;
     const externalPool = externalQuantity > 0 ? availableDirectPools.find(pool => pool.id === blendingForm.externalButterPoolId && pool.origin === 'external') : undefined;
     if (internalQuantity > 0 && !internalPool) {
@@ -505,10 +505,9 @@ export default function ButterTab({ selectedMilkLotId }: { selectedMilkLotId: st
       return;
     }
 
-    const recipe = calculateButterBlendRecipe(totalButter, blendingForm.isSalted);
-    const poolStatus = blendingForm.isSalted ? 'psbbb_pool' : 'pubbb_pool';
 
-    const consumePool = async (pool: ButterPoolView | undefined, quantity: number) => {
+    const roundEdits:RecordEdit[]=[],milkEdits:RecordEdit[]=[];
+    const consumePool = (pool: ButterPoolView | undefined, quantity: number) => {
       if (!pool || quantity <= 0) return;
       let remainingToConsume = quantity;
       for (const round of pool.rounds) {
@@ -517,11 +516,11 @@ export default function ButterTab({ selectedMilkLotId }: { selectedMilkLotId: st
         const consumed = Math.min(available, remainingToConsume);
         if (consumed <= 0) continue;
         const nextRemaining = Math.max(0, available - consumed);
-        await updateProductionRound(round.id, {
+        roundEdits.push({id:round.id,before:round,after:{...round,
           destination: 'blending',
           status: nextRemaining > 0 ? round.status : 'blending',
           remainingBalance: nextRemaining,
-        });
+        }});
         remainingToConsume -= consumed;
       }
     };
@@ -537,7 +536,7 @@ export default function ButterTab({ selectedMilkLotId }: { selectedMilkLotId: st
     const blendRoundNumber = butterRounds
       .filter(round => getRoundDate(round) === blendDate)
       .reduce((max, round) => Math.max(max, round.roundNumber), 0) + 1;
-    await addProductionRound({
+    const blendRound:ProductionRound={id:`pr-${uuidv4()}`,
       milkLotId: sourceRound.milkLotId,
       milkLotCode: sourceRound.milkLotCode,
       roundDate: blendDate,
@@ -570,20 +569,26 @@ export default function ButterTab({ selectedMilkLotId }: { selectedMilkLotId: st
       pool: blendingForm.isSalted ? 'PSBBB' : 'PUBBB',
       blendedPoolId: blendPoolId,
       destination: 'blending',
-    });
+    };
+    roundEdits.push({id:blendRound.id,before:null,after:blendRound});
 
     if (internalSource) {
       const milkLot = milkLots.find(lot => lot.id === internalSource.milkLotId);
       if (milkLot?.butterPool) {
-        await updateMilkLot(milkLot.id, {
+        milkEdits.push({id:milkLot.id,before:milkLot,after:{...milkLot,
           butterPool: {
             ...milkLot.butterPool,
             usedInBlending: (milkLot.butterPool.usedInBlending || 0) + internalQuantity,
             availableBalance: Math.max(0, milkLot.butterPool.availableBalance - internalQuantity),
           },
-        });
+        }});
       }
     }
+    request={id:uuidv4(),groups:[{key:'vejoy_productionRounds',records:roundEdits},...(milkEdits.length?[{key:'vejoy_milkLots',records:milkEdits}]:[])]};
+    }
+    blendAttempt.current={signature,request};
+    try{await commitProductionRecords(request);}catch(error){if(!(error as {uncertain?:boolean}).uncertain)blendAttempt.current=null;throw error;}
+    blendAttempt.current=null;
 
     const sourceSummary = [
       internalQuantity > 0 ? `${internalQuantity.toFixed(2)} kg internal butter` : '',
@@ -595,15 +600,12 @@ export default function ButterTab({ selectedMilkLotId }: { selectedMilkLotId: st
     setSelectedPoolId(null);
     setBlendingForm({ internalButterPoolId: '', externalButterPoolId: '', internalButterQuantity: 0, externalButterQuantity: 0, isSalted: false });
 
-    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
-
-    } finally { pendingSaveHandlers.current.delete('handleBlending'); }
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); } finally { pendingSaveHandlers.current.delete('handleBlending'); }
   };
 
   const handleCloseButterLot = async () => {
     if (pendingSaveHandlers.current.has('handleCloseButterLot')) return;
     pendingSaveHandlers.current.add('handleCloseButterLot');
-    try {
     try {
     if (!canCloseButterLot) {
       showToast('error', 'Only an owner or admin can close a butter lot');
@@ -632,9 +634,7 @@ export default function ButterTab({ selectedMilkLotId }: { selectedMilkLotId: st
     setConfirmButterLotClosure(false);
     setSelectedButterSourceLotKey(null);
 
-    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
-
-    } finally { pendingSaveHandlers.current.delete('handleCloseButterLot'); }
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); } finally { pendingSaveHandlers.current.delete('handleCloseButterLot'); }
   };
 
   const openPacking = (pool: ButterPoolView, sku: 'PUBB' | 'PUBBB' | 'PSBBB' | 'BB05') => {
@@ -647,12 +647,17 @@ export default function ButterTab({ selectedMilkLotId }: { selectedMilkLotId: st
     if (pendingSaveHandlers.current.has('handlePack')) return;
     pendingSaveHandlers.current.add('handlePack');
     try {
-    try {
     if (!selectedPoolId || packingForm.quantity <= 0) {
       showToast('error', 'Please enter valid quantity');
       return;
     }
 
+    const signature=JSON.stringify({pool:selectedPoolId,...packingForm});
+    if(butterPackAttempt.current&&butterPackAttempt.current.signature!==signature)throw Error('Retry the earlier packing quantities first so an uncertain save cannot be duplicated.');
+    const summaryUnitsPerCase=packingForm.sku==='BB05'?30:36;
+    let cases=Math.floor(packingForm.quantity/summaryUnitsPerCase),looseUnits=packingForm.quantity%summaryUnitsPerCase;
+    let request=butterPackAttempt.current?.request;
+    if(!request){
     const pool = [...availableDirectPools, ...availableBlendedPools].find(candidate => candidate.id === selectedPoolId);
     if (!pool) return;
     const directButterOutput = pool.kind === 'direct';
@@ -686,14 +691,15 @@ export default function ButterTab({ selectedMilkLotId }: { selectedMilkLotId: st
       return;
     }
     const unitsPerCase = unitsPerPacket * packetsPerCase;
-    const cases = Math.floor(packingForm.quantity / unitsPerCase);
+    cases = Math.floor(packingForm.quantity / unitsPerCase);
     // Store every unit outside a full case. The previous `% unitsPerPacket`
     // calculation silently discarded complete loose packets (for example,
     // 24 butter balls became 0 cases + 0 loose).
-    const looseUnits = packingForm.quantity - (cases * unitsPerCase);
+    looseUnits = packingForm.quantity - (cases * unitsPerCase);
 
     const packingDelta = totalWeight;
     let remainingToPack = packingDelta;
+    const roundEdits:RecordEdit[]=[],milkEdits:RecordEdit[]=[];
     for (const [index, round] of pool.rounds.entries()) {
       if (remainingToPack <= 0) continue;
       const available = Math.max(0, round.remainingBalance ?? round.butterOutput ?? 0);
@@ -702,37 +708,40 @@ export default function ButterTab({ selectedMilkLotId }: { selectedMilkLotId: st
       const nextRemaining = Math.max(0, available - consumed);
       const isBlendedRound = pool.kind === 'blended';
       const isRepresentative = index === 0;
-      await updateProductionRound(round.id, {
+      roundEdits.push({id:round.id,before:round,after:{...round,
         ...(isRepresentative ? {
           packedSkus: [...(round.packedSkus || []), { sku: packingForm.sku, cases, loose: looseUnits }],
           packedButterWeight: (round.packedButterWeight || 0) + packingDelta,
         } : {}),
         remainingBalance: nextRemaining,
         status: nextRemaining > 0 ? (isBlendedRound ? round.status : 'packed_as_pubb') : 'packed',
-      });
+      }});
       remainingToPack -= consumed;
     }
 
     const internalSource = pool.origin === 'internal' ? pool.rounds[0] : undefined;
     const milkLot = internalSource ? milkLots.find(lot => lot.id === internalSource.milkLotId) : undefined;
     if (directButterOutput && milkLot?.butterPool) {
-      await updateMilkLot(milkLot.id, {
+      milkEdits.push({id:milkLot.id,before:milkLot,after:{...milkLot,
         butterPool: {
           ...milkLot.butterPool,
           packedAsPubb: Math.max(0, milkLot.butterPool.packedAsPubb + packingDelta),
           availableBalance: Math.max(0, milkLot.butterPool.availableBalance - packingDelta),
         },
-      });
+      }});
     }
+    request={id:uuidv4(),groups:[{key:'vejoy_productionRounds',records:roundEdits},...(milkEdits.length?[{key:'vejoy_milkLots',records:milkEdits}]:[])]};
+    }
+    butterPackAttempt.current={signature,request};
+    try{await commitProductionRecords(request);}catch(error){if(!(error as {uncertain?:boolean}).uncertain)butterPackAttempt.current=null;throw error;}
+    butterPackAttempt.current=null;
 
     showToast('success', `Packed: ${cases} cases + ${looseUnits} loose ${packingForm.unit}`);
     setShowPackingModal(false);
     setSelectedPoolId(null);
     setPackingForm({ sku: '', quantity: 0, unit: 'balls' });
 
-    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
-
-    } finally { pendingSaveHandlers.current.delete('handlePack'); }
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); } finally { pendingSaveHandlers.current.delete('handlePack'); }
   };
 
   const getActionButtons = (round: any) => {

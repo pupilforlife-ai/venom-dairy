@@ -47,7 +47,7 @@ export default function Cutting() {
   const handleCut = async () => {
     if (pendingSaveHandlers.current.has('handleCut')) return;
     pendingSaveHandlers.current.add('handleCut');
-    try {try {
+    try {
     if (!cutForm.batchId || !cutForm.cutBy) {
       showToast('error', 'Please fill in all required fields');
       return;
@@ -114,16 +114,13 @@ export default function Cutting() {
     showToast('success', `Cutting recorded: ${cutForm.outputWeight} kg cut, ${cutForm.pan111Weight} kg PAN111`);
     setShowCutModal(false);
     setCutForm({ batchId: '', cutBy: '', cutType: '400g blocks', outputWeight: 0, pan111Weight: 0, wasteWeight: 0, notes: '' });
-  }catch(error){showToast('error',(error as Error).message);}
-
-    } finally { pendingSaveHandlers.current.delete('handleCut'); }
+  } catch(error){showToast('error',(error as Error).message);} finally { pendingSaveHandlers.current.delete('handleCut'); }
   };
 
   // Freeze action: persist the stock movement so Packing can see it.
   const handleFreeze = async (lotId: string) => {
     if (pendingSaveHandlers.current.has('handleFreeze')) return;
     pendingSaveHandlers.current.add('handleFreeze');
-    try {
     try {
     const lot = intermediateLots.find((l) => l.id === lotId);
     if (!lot) return;
@@ -134,9 +131,7 @@ export default function Cutting() {
     });
     showToast('success', `${lot.productName} moved to freezer`);
 
-    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
-
-    } finally { pendingSaveHandlers.current.delete('handleFreeze'); }
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); } finally { pendingSaveHandlers.current.delete('handleFreeze'); }
   };
 
   return (

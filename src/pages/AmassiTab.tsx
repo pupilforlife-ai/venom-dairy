@@ -144,7 +144,6 @@ export default function AmassiTab({ selectedMilkLotId, canForceStage }: { select
     if (pendingSaveHandlers.current.has('handleCreateShift')) return;
     pendingSaveHandlers.current.add('handleCreateShift');
     try {
-    try {
     if (!newShift.milkLotId || !newShift.team.trim()) {
       showToast('error', 'Select a milk lot and enter the Amassi team');
       return;
@@ -171,15 +170,12 @@ export default function AmassiTab({ selectedMilkLotId, canForceStage }: { select
     setShowNewShiftModal(false);
     setNewShift({ milkLotId: selectedMilkLotId, shiftNumber: 1, team: '', startedAt: new Date().toISOString().slice(0, 16) });
 
-    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
-
-    } finally { pendingSaveHandlers.current.delete('handleCreateShift'); }
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); } finally { pendingSaveHandlers.current.delete('handleCreateShift'); }
   };
 
   const handleCreateRound = async () => {
     if (pendingSaveHandlers.current.has('handleCreateRound')) return;
     pendingSaveHandlers.current.add('handleCreateRound');
-    try {
     try {
     if (!newRound.shiftId || newRound.plannedInput <= 0) {
       showToast('error', 'Select a shift and enter a valid milk quantity');
@@ -215,15 +211,12 @@ export default function AmassiTab({ selectedMilkLotId, canForceStage }: { select
     setShowNewRoundModal(false);
     setNewRound({ shiftId: '', roundNumber: 1, plannedInput: 500, milkTemperature: 4, amassiType: 'BM', team: '' });
 
-    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
-
-    } finally { pendingSaveHandlers.current.delete('handleCreateRound'); }
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); } finally { pendingSaveHandlers.current.delete('handleCreateRound'); }
   };
 
   const handleStageChange = async (roundId: string, nextStage: AmassiStage) => {
     if (pendingSaveHandlers.current.has('handleStageChange')) return;
     pendingSaveHandlers.current.add('handleStageChange');
-    try {
     try {
     if (!canForceStage) return;
     const round = amassiRounds.find(item => item.id === roundId);
@@ -245,9 +238,7 @@ export default function AmassiTab({ selectedMilkLotId, canForceStage }: { select
     await updateProductionRound(roundId, updates);
     showToast('success', `${roundCode(round)} moved to ${stageLabels[nextStage]}`);
 
-    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
-
-    } finally { pendingSaveHandlers.current.delete('handleStageChange'); }
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); } finally { pendingSaveHandlers.current.delete('handleStageChange'); }
   };
 
   const advance = async (round: any, nextStage: AmassiStage) => {
@@ -267,7 +258,6 @@ export default function AmassiTab({ selectedMilkLotId, canForceStage }: { select
   const handleRecordPh = async () => {
     if (pendingSaveHandlers.current.has('handleRecordPh')) return;
     pendingSaveHandlers.current.add('handleRecordPh');
-    try {
     try {
     if (!phRoundId || phInput <= 0 || phInput > 14) {
       showToast('error', 'Enter a valid pH reading between 0 and 14');
@@ -290,9 +280,7 @@ export default function AmassiTab({ selectedMilkLotId, canForceStage }: { select
     setPhRoundId(null);
     setPhInput(0);
 
-    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
-
-    } finally { pendingSaveHandlers.current.delete('handleRecordPh'); }
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); } finally { pendingSaveHandlers.current.delete('handleRecordPh'); }
   };
 
   const getAction = (round: any) => {
@@ -317,7 +305,6 @@ export default function AmassiTab({ selectedMilkLotId, canForceStage }: { select
     if (pendingSaveHandlers.current.has('handleRecordBottlesAndIncubate')) return;
     pendingSaveHandlers.current.add('handleRecordBottlesAndIncubate');
     try {
-    try {
     if (!selectedRound || packBottles <= 0) {
       showToast('error', 'Enter a valid number of bottles');
       return;
@@ -338,9 +325,7 @@ export default function AmassiTab({ selectedMilkLotId, canForceStage }: { select
     setShowPackModal(false);
     setPackBottles(0);
 
-    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
-
-    } finally { pendingSaveHandlers.current.delete('handleRecordBottlesAndIncubate'); }
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); } finally { pendingSaveHandlers.current.delete('handleRecordBottlesAndIncubate'); }
   };
 
   const openCreamModal = (roundId: string) => {
@@ -352,7 +337,6 @@ export default function AmassiTab({ selectedMilkLotId, canForceStage }: { select
   const handleRecordCream = async () => {
     if (pendingSaveHandlers.current.has('handleRecordCream')) return;
     pendingSaveHandlers.current.add('handleRecordCream');
-    try {
     try {
     if (!creamRoundId) return;
     const round = amassiRounds.find(item => item.id === creamRoundId);
@@ -392,9 +376,7 @@ export default function AmassiTab({ selectedMilkLotId, canForceStage }: { select
     setCreamRoundId(null);
     setCreamForm({ numberOfBuckets: 0, bucketWeights: [], recordedBy: '' });
 
-    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
-
-    } finally { pendingSaveHandlers.current.delete('handleRecordCream'); }
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); } finally { pendingSaveHandlers.current.delete('handleRecordCream'); }
   };
 
   return (

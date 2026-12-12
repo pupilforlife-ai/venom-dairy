@@ -1,34 +1,26 @@
-# Recovery checkpoint — 12 December 2026
+# Recovery checkpoint — 12 December 2026, 16:25 SAST
 
-Owner approved isolated implementation. **Nothing has been deployed or applied to production.** Do not use the main dirty worktree as a release source. Current worktree: `tmp/auth-session-stall-20261211`, branch `fix/auth-session-stall-20261211`.
+**No live deployment, migration or data correction has occurred.** Owner approved isolated implementation/testing. Continue in `tmp/auth-session-stall-20261211`, branch `fix/auth-session-stall-20261211`. Main directory has unrelated dirty recipe/QC/artifact/AuthGate work; leave it alone.
 
-## Verified so far
+Full measured results, exact files, outstanding limits and proposed controlled activation: `RECOVERY-VERIFICATION-20261212.md`. Earlier live diagnosis: `LIVE-DIAGNOSIS-AND-APPROVAL-PLAN-20261212.md`.
 
-- Restricted read-only copy of 15 live collections, 430 rounds, 340 stock rows, 51 function definitions, 16 triggers and table permissions. All test data and the PostgreSQL 17.11 runtime are under ignored, restricted `tmp/recovery-runtime/`. No production sessions/passwords copied. Do not commit/upload that directory or diagnostic evidence.
-- Local baseline reproduces the actual round/milk-lot deadlock (`40P01`), unrelated-version failure (`40001`) and 1,990,162-byte no-change RPC response. Source values/versions unchanged after rolled-back reproduction.
-- Candidate removes irrelevant Halloumi coupling, introduces ordered real-source locks and a record-patch commit protocol, and retains existing sources and safety/audit guards.
-- Local candidate: 1/5/10 concurrent distinct-round saves succeeded without version retries; competing same-round save rejected; receipt replay changed no source/audit rows; reused ID with changed request rejected; unrelated records/counts/lot balances unchanged.
-- First current-size ten-client p95: 1,297 ms; largest reply 1,298 bytes versus 1,990,162 bytes (99.93% smaller). This is local SQL plus transport overhead, not production API latency.
-- Doubled-size 860-round test initially reached 2,611 ms. Profiling identified unchanged butter/ghee guard scans. Optimized guards match original decisions in 72 comparisons, including malformed and invalid historical records. Latest doubled-size ten-client p95/max: 1,980 ms. Ten requests are not enough for a statistically strong p99 claim; repeated-load testing remains.
-- Actual React save hook against actual local SQL: waits for reply, propagates guard rejection, replays a lost reply once, retains another device's missed record and handles incomplete realtime. No production localStorage cache writes.
-- Existing SQL temporary-table regressions passed (paneer atomic packing/cloth, labels, rejection history, stale writes, owner corrections, late-butter validation, replay and lot isolation). These tests ran on localhost only.
-- 476 unit tests, TypeScript check, production build and the paneer countdown/responsive render regression passed. No stylesheet or desktop/mobile layout redesign is included.
+## Completed
 
-## In-progress implementation
+- Actual deadlock/version conflict/full-response issue reproduced on unchanged restricted production-size local baseline.
+- Candidate ordered source locks, narrow record/field deltas, compact receipts, idempotent retries, acknowledged forms, Halloumi trigger filtering and guard optimization implemented.
+- Butter blend/packing, Halloumi output/vacuum and ghee packing linked updates atomic; real React handler/SQL tests passed, including lost replies and repeated taps.
+- Complete paneer start → stages → cloth/cut/trays → pack → mixed cases → handover/return SQL/domain test passed; original unrelated records unchanged.
+- Old/new Edge/receipt compatibility, actual authenticated/pending/anonymous role checks, all-or-nothing rollback and 72 original/optimized guard comparisons passed.
+- 518 unit/component tests; typecheck/build/render checks passed. Eleven existing SQL business suites passed. One outdated TEMP packing test was repaired without changing production semantics.
+- Repeated 10-client load: 100 current-size saves p95 898 ms; 100 doubled-size saves p95 1,875 ms. Another 100 current-size saves with 6,128 synthetic audit entries / 2.95 GB history p95 925 ms. Local SQL/command measurements, not live HTTP/auth.
+- Security advisors: four pre-existing findings in both baseline/candidate, zero new ones.
+- App served disconnected on localhost 4318. Browser host remains unavailable; no visual/browser-console check claimed.
+- Fresh read-only live check shows intermittent upstream auth/profile 5xx even during a quiet DB window. Auth/REST/DB health checks later healthy. Further live verification is mandatory; do not claim the local code fixed every login failure.
 
-`20261212122308_production_save_recovery_v2.sql` is a candidate only. Existing v1 commit remains for expansion compatibility. New Edge handler negotiates v2 records; older response shapes are rebuilt outside the commit transaction. Generic forms now use record deltas and acknowledged Promises. Consumer handlers were updated to await them, preserve forms on errors and guard repeated submissions. This broad consumer change requires remaining workflow review before release.
+## Next
 
-## Required next checks before release
+1. Commit this isolated verified candidate/checkpoint without restricted runtime/evidence files. Test the exact commit. No push to main or live activation until the concrete rollout/refresh impact is reviewed.
+2. Review activation sequence in verification document: exact single migration, compatible Edge/frontend, fresh restricted snapshot, old-client source-change gate and live timing/receipt checks. Never apply all pending migrations or blindly restore baseline data.
+3. If live auth failures persist, correlate those failures separately; do not bypass profile approval, restart production or buy compute without evidence/authorization.
 
-1. Full paneer workflow against actual local functions: production start/ingredient snapshot, stages, cutting/cloth, after cutting, trays, packing, mixed-case assembly/return/handover; source counts and untouched-lot comparisons.
-2. Butter/ghee/Halloumi/HCP transactional workflows and multi-write handlers. Review partial-success/retry behaviour; do not pretend sequential writes are atomic.
-3. Compatibility: old receipt replay via v2, new receipt replay via v1 (requires receipt-result unwrapping), old/new Edge/frontend combinations, generic unknown-response retries and authorization. No unsafe v1 rollback.
-4. Repeated current/doubled volume concurrency, real errors/timeouts and deadline tests. Login/API latency is not yet verified by the local SQL tests.
-5. Browser connection was retried: CUA reports **“The browser access host is unavailable.”** Do not keep asking for permissions or claim a browser workflow passed. Continue code/component/SQL testing; GUI verification remains an explicit limitation until the host is available.
-6. Test the exact committed release; restricted fresh snapshot and compatible rollback before any approved live migration. Do not apply unrelated pending migrations or the older narrow candidate by itself. Keep recipe/QC/main-worktree edits excluded.
-
-## Local runtime
-
-PostgreSQL listens only on `127.0.0.1:54329`. `scripts/recovery-local-db.mjs` starts it; `scripts/recovery-bootstrap.mjs` prepares the unchanged baseline. Scripts named `recovery-*` and `check-recovery-save.mjs` use explicit localhost configuration, never linked production writes. Diagnostic CLI access already works; do not ask the owner to log in again.
-
-The previous automatic-review quota failure prevented one local profiling command from running. The owner's “continue” was followed by a successful retry. It was not an unsafe-action rejection.
+Local PostgreSQL: 17.11, `127.0.0.1:54329`, loopback-only test credential in scripts. `scripts/recovery-local-db.mjs` starts it. Runtime/data/log evidence remains ignored and restricted in `tmp/recovery-runtime/` and `supabase/diagnostics/evidence-20261212/`. Existing Supabase CLI credential works; do not ask the owner to log in again. No production sessions/passwords were copied.

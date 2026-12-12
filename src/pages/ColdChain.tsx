@@ -101,7 +101,6 @@ export default function ColdChain() {
     if (pendingSaveHandlers.current.has('handleLogReading')) return;
     pendingSaveHandlers.current.add('handleLogReading');
     try {
-    try {
     const location = milkStorageLocations.find(option => option.location === newReading.location);
     if (!newReading.recordedBy.trim()) {
       showToast('error', 'Please enter who recorded this');
@@ -173,9 +172,7 @@ export default function ColdChain() {
     setShowLogModal(false);
     setNewReading(current => ({ ...current, temperature: '', milkTemperature: '', storageTemperature: '' }));
 
-    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
-
-    } finally { pendingSaveHandlers.current.delete('handleLogReading'); }
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); } finally { pendingSaveHandlers.current.delete('handleLogReading'); }
   };
 
   const selectedMilkStorageLocation = milkStorageLocations.find(location => location.location === newReading.location);

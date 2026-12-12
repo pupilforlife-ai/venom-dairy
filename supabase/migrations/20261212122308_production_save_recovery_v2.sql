@@ -48,6 +48,30 @@ begin
 end;$$;
 revoke all on function public.lock_app_state_sources(text[],boolean) from public,anon,authenticated;
 
+-- Compare changed fields at their actual JSON path. Independent pool metadata
+-- must not overwrite a newer derived counter; competing counter edits fail.
+create or replace function public.merge_app_state_fields(before_value jsonb,after_value jsonb,current_value jsonb)
+returns jsonb language plpgsql immutable set search_path=public as $$
+declare field text; result jsonb:=current_value; merged jsonb;
+begin
+ if jsonb_typeof(before_value)='object' and jsonb_typeof(after_value)='object' and jsonb_typeof(current_value)='object' then
+  for field in select key from jsonb_object_keys(before_value||after_value) key loop
+   if before_value->field is not distinct from after_value->field then continue;end if;
+   if before_value ? field and after_value ? field then
+    merged:=public.merge_app_state_fields(before_value->field,after_value->field,current_value->field);
+    result:=jsonb_set(result,array[field],merged,true);
+   else
+    if current_value->field is distinct from before_value->field and current_value->field is distinct from after_value->field then raise exception using errcode='40001',message='This field changed on another device. Review the current record';end if;
+    if after_value ? field then result:=jsonb_set(result,array[field],after_value->field,true);else result:=result-field;end if;
+   end if;
+  end loop;
+  return result;
+ end if;
+ if current_value is distinct from before_value and current_value is distinct from after_value then raise exception using errcode='40001',message='This field changed on another device. Review the current record';end if;
+ return after_value;
+end;$$;
+revoke all on function public.merge_app_state_fields(jsonb,jsonb,jsonb) from public,anon,authenticated;
+
 -- Applies record deltas to the latest locked array. Never replaces a collection
 -- supplied by a browser. Existing safety/audit triggers still validate the result.
 create or replace function public.apply_app_state_records(document jsonb, records jsonb, merge_fields boolean default false)
@@ -63,12 +87,7 @@ begin
    if item is not null then raise exception using errcode='40001',message='This record was already created. Refresh before retrying';end if;
    next_item:=edit->'after';
   elsif merge_fields and jsonb_typeof(edit->'before')='object' and jsonb_typeof(edit->'after')='object' and item is not null then
-   next_item:=item;
-   for name in select key from jsonb_object_keys((edit->'before')||(edit->'after')) key loop
-    if edit->'before'->name is not distinct from edit->'after'->name then continue;end if;
-    if item->name is distinct from edit->'before'->name and item->name is distinct from edit->'after'->name then raise exception using errcode='40001',message='This field changed on another device. Review the current record';end if;
-    if edit->'after' ? name then next_item:=jsonb_set(next_item,array[name],edit->'after'->name,true);else next_item:=next_item-name;end if;
-   end loop;
+   next_item:=public.merge_app_state_fields(edit->'before',edit->'after',item);
   else
    if item is distinct from edit->'before' then raise exception using errcode='40001',message='This record changed. Reopen the action using the current record';end if;
    next_item:=edit->'after';
@@ -150,11 +169,14 @@ grant execute on function public.commit_paneer_traceability_v2(uuid,jsonb,jsonb,
 create or replace function public.commit_app_state_records(request jsonb)
 returns jsonb language plpgsql security definer set search_path=public as $$
 declare actor uuid:=auth.uid(); receipt public.paneer_traceability_commands; row_data public.app_state;
- collection_key text:=request->>'key'; op text:='state:'||(request->>'id'); before_version bigint; changed jsonb; response jsonb; ids text[]; source_change boolean;
+ collection_key text; op text:='state:'||(request->>'id'); changed jsonb; response jsonb; ids text[];
+ source_change boolean:=false; groups jsonb; part jsonb; patches jsonb:='[]'; base_versions jsonb:='{}';
 begin
  if actor is null or not public.is_approved_user() then raise exception 'Approved production access required';end if;
- if nullif(request->>'id','') is null or length(op)>120 or jsonb_typeof(request->'records')<>'array' then raise exception 'A valid save reference and record changes are required';end if;
- if collection_key not in ('vejoy_milkLots','vejoy_creamLots','vejoy_productionShifts','vejoy_productionRounds','vejoy_intermediateLots','vejoy_finishedStock','vejoy_temperatureReadings','vejoy_wasteEvents','vejoy_utilityLogs','vejoy_cipRecords','vejoy_crumbingBatches','vejoy_distributionHandovers','vejoy_butterLotClosures','vejoy_breadDoughBatches','vejoy_coldChainStorageEvents') then raise exception 'Use the dedicated shared save action for this collection';end if;
+ groups:=case when request ? 'groups' then request->'groups' else jsonb_build_array(request) end;
+ if nullif(request->>'id','') is null or length(op)>120 or jsonb_typeof(groups)<>'array' or jsonb_array_length(groups)=0 then raise exception 'A valid save reference and record changes are required';end if;
+ if exists(select 1 from jsonb_array_elements(groups) g where coalesce(g->>'key','') not in ('vejoy_milkLots','vejoy_creamLots','vejoy_productionShifts','vejoy_productionRounds','vejoy_intermediateLots','vejoy_finishedStock','vejoy_temperatureReadings','vejoy_wasteEvents','vejoy_utilityLogs','vejoy_cipRecords','vejoy_crumbingBatches','vejoy_distributionHandovers','vejoy_butterLotClosures','vejoy_breadDoughBatches','vejoy_coldChainStorageEvents') or jsonb_typeof(g->'records') is distinct from 'array') then raise exception 'Use the dedicated shared save action for this collection';end if;
+ if exists(select 1 from jsonb_array_elements(groups) g group by g->>'key' having count(*)>1) then raise exception 'Each collection must appear once in a save';end if;
  perform set_config('lock_timeout','3s',true);
  perform pg_advisory_xact_lock(hashtextextended('state-save:'||op,0));
  select * into receipt from public.paneer_traceability_commands where id=op;
@@ -162,15 +184,28 @@ begin
   if receipt.actor_id<>actor or receipt.request<>request then raise exception 'Save reference belongs to a different request';end if;
   return receipt.result||'{"replayed":true}'::jsonb;
  end if;
- select coalesce(bool_or(public.halloumi_source_projection(collection_key,jsonb_build_array(e->'before')) is distinct from public.halloumi_source_projection(collection_key,jsonb_build_array(e->'after'))),false) into source_change from jsonb_array_elements(request->'records') e;
- perform public.lock_app_state_sources(array[collection_key],source_change);
- select * into row_data from public.app_state where key=collection_key;before_version:=row_data.version;
- changed:=public.apply_app_state_records(coalesce(row_data.value,'[]'),request->'records',true);
- if row_data.key is null then insert into public.app_state(key,value) values(collection_key,changed);
- else update public.app_state set value=changed where key=collection_key and value is distinct from changed;end if;
- select * into row_data from public.app_state where key=collection_key;
- select array_agg(x->>'id') into ids from jsonb_array_elements(request->'records') x;
- response:=jsonb_build_object('ok',true,'protocol','record_patch_v2','replayed',false,'patches',jsonb_build_array(jsonb_build_object('key',collection_key,'baseVersion',before_version,'version',row_data.version,'records',(select coalesce(jsonb_agg(x),'[]') from jsonb_array_elements(row_data.value) x where x->>'id'=any(ids)))));
+ select coalesce(bool_or(public.halloumi_source_projection(g->>'key',jsonb_build_array(e->'before')) is distinct from public.halloumi_source_projection(g->>'key',jsonb_build_array(e->'after'))),false) into source_change
+  from jsonb_array_elements(groups) g cross join lateral jsonb_array_elements(g->'records') e;
+ perform public.lock_app_state_sources(array(select g->>'key' from jsonb_array_elements(groups) g),source_change);
+ for part in select value from jsonb_array_elements(groups) loop
+  select * into row_data from public.app_state where key=part->>'key';
+  base_versions:=base_versions||jsonb_build_object(part->>'key',row_data.version);
+ end loop;
+ -- Locks stay canonical; source writes precede their derived counters.
+ for part in select value from jsonb_array_elements(groups) order by case value->>'key' when 'vejoy_productionRounds' then 0 when 'vejoy_crumbingBatches' then 1 else 2 end,value->>'key' loop
+  collection_key:=part->>'key';
+  select * into row_data from public.app_state where key=collection_key;
+  changed:=public.apply_app_state_records(coalesce(row_data.value,'[]'),part->'records',true);
+  if row_data.key is null then insert into public.app_state(key,value) values(collection_key,changed);
+  else update public.app_state set value=changed where key=collection_key and value is distinct from changed;end if;
+ end loop;
+ -- Read confirmations only after all source/derived triggers have finished.
+ for part in select value from jsonb_array_elements(groups) loop
+  select * into row_data from public.app_state where key=part->>'key';
+  select array_agg(x->>'id') into ids from jsonb_array_elements(part->'records') x;
+  patches:=patches||jsonb_build_array(jsonb_build_object('key',row_data.key,'baseVersion',base_versions->row_data.key,'version',row_data.version,'records',(select coalesce(jsonb_agg(x),'[]') from jsonb_array_elements(row_data.value) x where x->>'id'=any(ids))));
+ end loop;
+ response:=jsonb_build_object('ok',true,'protocol','record_patch_v2','replayed',false,'patches',patches);
  if source_change then response:=response||jsonb_build_object('versions',(select jsonb_agg(jsonb_build_object('key',key,'version',version)) from public.app_state where key in ('vejoy_milkLots','vejoy_productionRounds','vejoy_crumbingBatches')));end if;
  insert into public.paneer_traceability_commands(id,actor_id,request,result) values(op,actor,request,response);
  return response;
@@ -195,10 +230,10 @@ declare
   shift_item jsonb;
   planned_input numeric;
 begin
-  perform public.lock_app_state_sources(array['vejoy_productionRounds','vejoy_productionShifts'],round_input->>'type'='Halloumi');
   if not public.is_approved_user() then
     raise exception 'Approved access required';
   end if;
+  perform public.lock_app_state_sources(array['vejoy_productionRounds','vejoy_productionShifts'],round_input->>'type'='Halloumi');
 
   shift_id := round_input->>'shiftId';
   if shift_id is null or shift_id = '' then
@@ -302,7 +337,6 @@ declare
   status_index integer;
   updated_round jsonb := null;
 begin
-  perform public.lock_app_state_sources(array['vejoy_productionRounds'],exists(select 1 from public.app_state s cross join lateral jsonb_array_elements(s.value) r where s.key='vejoy_productionRounds' and r->>'id'=round_id and r->>'type'='Halloumi'));
   if not public.is_approved_owner() and not exists (
     select 1
     from public.profiles
@@ -312,6 +346,7 @@ begin
   ) then
     raise exception 'Only approved admins and owners can force a round to the next stage';
   end if;
+  perform public.lock_app_state_sources(array['vejoy_productionRounds'],exists(select 1 from public.app_state s cross join lateral jsonb_array_elements(s.value) r where s.key='vejoy_productionRounds' and r->>'id'=round_id and r->>'type'='Halloumi'));
 
   select value into current_rounds
   from public.app_state
@@ -551,4 +586,63 @@ begin
 end;$function$
 ;
 
+-- A coordinated rollback may retain v1 readers without nesting v2 receipts.
+CREATE OR REPLACE FUNCTION public.commit_paneer_traceability(actor_id uuid, command jsonb, expected jsonb, changes jsonb, command_result jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare profile record; receipt public.paneer_traceability_commands; e jsonb; row_data public.app_state; returned jsonb; command_id text; was_replayed boolean;
+begin
+ if auth.role() is distinct from 'service_role' then raise exception 'Server command access required';end if;
+ select username,role into strict profile from public.profiles where id=actor_id and status='approved' and role in ('owner','admin','staff');
+ if command->>'_role' is distinct from profile.role then raise exception 'Account permissions changed; sign in again before retrying';end if;
+ command_id:=command->>'id';if nullif(command_id,'') is null or length(command_id)>120 then raise exception 'A save reference is required';end if;
+ perform set_config('lock_timeout','3s',true);
+ perform pg_advisory_xact_lock(hashtext('paneer-traceability-commands'));
+ select * into receipt from public.paneer_traceability_commands where id=command_id;
+ was_replayed:=found;
+ if was_replayed then
+  if receipt.actor_id<>actor_id or receipt.request<>command then raise exception 'Save reference belongs to a different request';end if;
+  if receipt.result->>'protocol'='record_patch_v2' then receipt.result:=receipt.result->'result';end if;
+ else
+  if jsonb_typeof(expected)<>'array' or jsonb_array_length(expected) not in (6,7) or jsonb_typeof(changes)<>'object' then raise exception 'Invalid prepared transition';end if;
+  if exists(select 1 from jsonb_object_keys(changes) k where k not in ('vejoy_distributionHandovers','vejoy_finishedStock','vejoy_intermediateLots','vejoy_milkLots','vejoy_productionRounds','vejoy_traceability')) then raise exception 'Unexpected collection';end if;
+  if (select count(distinct x->>'key') from jsonb_array_elements(expected) x where x->>'key' in ('vejoy_distributionHandovers','vejoy_finishedStock','vejoy_intermediateLots','vejoy_milkLots','vejoy_productionRounds','vejoy_traceability'))<>6 then raise exception 'Incomplete comparison snapshot';end if;
+  if (select count(distinct x->>'key') from jsonb_array_elements(expected) x)<>jsonb_array_length(expected)
+     or exists(select 1 from jsonb_array_elements(expected) x where coalesce(x->>'key','') not in ('vejoy_distributionHandovers','vejoy_finishedStock','vejoy_intermediateLots','vejoy_milkLots','vejoy_productionRounds','vejoy_traceability','vejoy_productionShifts')) then raise exception 'Unexpected comparison dependency';end if;
+  -- The shift row participates in the same ordered locks and version checks.
+  -- It is read-only: the changes whitelist above still permits only six rows.
+  perform 1 from public.app_state where key in (select x->>'key' from jsonb_array_elements(expected) x) order by key for update;
+  for e in select value from jsonb_array_elements(expected) loop
+   select * into row_data from public.app_state where key=e->>'key';
+   if (case when found then to_jsonb(row_data.version) else 'null'::jsonb end) is distinct from e->'version' then raise exception using errcode='40001',message='Production changed; retry against the latest committed records';end if;
+  end loop;
+  -- Preserve profile-backed permissions and the existing safety/audit triggers.
+  perform set_config('request.jwt.claim.sub',actor_id::text,true);
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',actor_id,'role','authenticated')::text,true);
+  perform set_config('app.paneer_traceability','on',true);
+  if command->>'kind' in ('handover','intermediate_packing') then perform set_config('app.atomic_paneer_packing','on',true);end if;
+  for e in select jsonb_build_object('key',key,'value',value) from jsonb_each(changes) order by key loop
+   if e->>'key'<>'vejoy_traceability' and jsonb_typeof(e->'value')<>'array' then raise exception 'Operational collections must remain arrays';end if;
+   if e->>'key'='vejoy_traceability' and (jsonb_typeof(e->'value')<>'object' or e->'value'->>'schema'<>'1') then raise exception 'Invalid traceability schema';end if;
+   -- Existing collection saves must enter UPDATE guards with OLD available.
+   -- INSERT ... ON CONFLICT fires BEFORE INSERT first, which makes unchanged
+   -- historical butter allocations look like newly invented audit history.
+   -- The version-checked dependency rows are locked above; a missing collection is
+   -- the only legitimate INSERT path. Do not bypass any audit/source guard.
+   if exists(select 1 from public.app_state where key=e->>'key') then
+    update public.app_state set value=e->'value' where key=e->>'key' and value is distinct from e->'value';
+   else
+    insert into public.app_state(key,value) values(e->>'key',e->'value');
+   end if;
+  end loop;
+  insert into public.paneer_traceability_commands(id,actor_id,request,result) values(command_id,actor_id,command,command_result);
+  receipt.result:=command_result;
+ end if;
+ select jsonb_agg(jsonb_build_object('key',key,'value',value,'version',version) order by key) into returned from public.app_state where key in ('vejoy_distributionHandovers','vejoy_finishedStock','vejoy_intermediateLots','vejoy_milkLots','vejoy_productionRounds','vejoy_traceability');
+ return jsonb_build_object('ok',true,'rows',returned,'result',receipt.result,'replayed',was_replayed);
+end;$function$
+;
 commit;

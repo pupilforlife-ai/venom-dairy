@@ -15,8 +15,15 @@ create trigger test_snapshot_guard before update on _atomic_packing_probe for ea
 create trigger test_protect_state before update on _atomic_packing_probe for each row execute function public.protect_app_state_update();
 do $install_test_copy$
 begin
-  execute replace(replace(pg_get_functiondef('public.commit_paneer_packing(jsonb)'::regprocedure),
-    'public.commit_paneer_packing(', 'pg_temp.commit_paneer_packing('), 'public.app_state','pg_temp._atomic_packing_probe');
+  -- The current installed wrapper delegates its mutation. Copy that exact
+  -- function too, so every source read/write stays on the TEMP fixture.
+  execute replace(replace(pg_get_functiondef('public.commit_paneer_packing_before_traceability(jsonb)'::regprocedure),
+    'public.commit_paneer_packing_before_traceability(', 'pg_temp.commit_paneer_packing_before_traceability('),
+    'public.app_state','pg_temp._atomic_packing_probe');
+  execute replace(replace(replace(pg_get_functiondef('public.commit_paneer_packing(jsonb)'::regprocedure),
+    'public.commit_paneer_packing(', 'pg_temp.commit_paneer_packing('),
+    'public.commit_paneer_packing_before_traceability(', 'pg_temp.commit_paneer_packing_before_traceability('),
+    'public.app_state','pg_temp._atomic_packing_probe');
 end;
 $install_test_copy$;
 do $test$
@@ -46,6 +53,9 @@ begin
   if (select jsonb_array_length(value) from _atomic_packing_probe where key='vejoy_finishedStock')<>1 then raise exception 'RPC retry duplicated stock'; end if;
   if (select value->1 from _atomic_packing_probe where key='vejoy_productionRounds')<>before_rounds->1 then raise exception 'Other round changed'; end if;
   -- An older snapshot cannot delete the atomically saved packing entry.
+  -- This DO block shares a transaction with the RPC. A real older HTTP
+  -- request starts a new transaction without the RPC's local guard flag.
+  perform set_config('app.atomic_paneer_packing','off',true);
   begin
     update _atomic_packing_probe set value=before_rounds where key='vejoy_productionRounds';
     raise exception 'Stale snapshot was accepted';
