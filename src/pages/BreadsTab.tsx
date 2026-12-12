@@ -1,3 +1,4 @@
+import {useRef as useSaveOperationRef} from 'react';
 import { useMemo, useState } from 'react';
 import { AlertTriangle, ClipboardCheck, PackagePlus, Plus } from 'lucide-react';
 import { Modal } from '../components/Modal';
@@ -35,6 +36,7 @@ function formatDateTime(value: string) {
 }
 
 export default function BreadsTab() {
+  const pendingSaveHandlers = useSaveOperationRef(new Set<string>());
   const [batches, setBatches] = useSupabaseState<BreadDoughBatch[]>('vejoy_breadDoughBatches', []);
   const { showToast } = useToast();
   const [showBatchModal, setShowBatchModal] = useState(false);
@@ -65,7 +67,11 @@ export default function BreadsTab() {
     setShowPackingModal(true);
   };
 
-  const createBatch = () => {
+  const createBatch = async () => {
+    if (pendingSaveHandlers.current.has('createBatch')) return;
+    pendingSaveHandlers.current.add('createBatch');
+    try {
+    try {
     if (!Number.isFinite(flourKg) || flourKg <= 0) {
       showToast('error', 'Enter a flour quantity greater than zero');
       return;
@@ -84,16 +90,21 @@ export default function BreadsTab() {
       checklistHistory: [],
       rounds: [],
     };
-    setBatches(current => [...current, batch]);
+    await setBatches(current => [...current, batch]);
     setShowBatchModal(false);
     setFlourKg(12.5);
     showToast('success', `${batchProduct} dough batch created`);
+
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
+
+    } finally { pendingSaveHandlers.current.delete('createBatch'); }
   };
 
-  const toggleIngredient = (batchId: string, ingredientId: string) => {
+  const toggleIngredient = async (batchId: string, ingredientId: string) => {
+    try {
     const occurredAt = new Date().toISOString();
     const actor = currentActor();
-    setBatches(current => current.map(batch => {
+    await setBatches(current => current.map(batch => {
       if (batch.id !== batchId) return batch;
       const checked = !batch.checkedIngredients[ingredientId];
       return {
@@ -104,9 +115,15 @@ export default function BreadsTab() {
         }],
       };
     }));
+
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
   };
 
-  const createProductionRound = () => {
+  const createProductionRound = async () => {
+    if (pendingSaveHandlers.current.has('createProductionRound')) return;
+    pendingSaveHandlers.current.add('createProductionRound');
+    try {
+    try {
     const batch = batches.find(item => item.id === selectedBatchId);
     if (!batch) return;
     const cratesSent = Number(roundForm.cratesSent) || 0;
@@ -124,12 +141,16 @@ export default function BreadsTab() {
       recordedBy: currentActor(),
       packingEntries: [],
     };
-    setBatches(current => current.map(item => item.id === batch.id ? { ...item, rounds: [...item.rounds, round] } : item));
+    await setBatches(current => current.map(item => item.id === batch.id ? { ...item, rounds: [...item.rounds, round] } : item));
     setShowRoundModal(false);
     showToast('success', `${batch.product} production round ${round.roundNumber} recorded`);
+
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
+
+    } finally { pendingSaveHandlers.current.delete('createProductionRound'); }
   };
 
-  const recordPacking = () => {
+  const recordPacking = async () => {
     if (!selectedBatch || !selectedRound) return;
     const cases = Number(packingForm.cases) || 0;
     const loosePackets = Number(packingForm.loosePackets) || 0;
@@ -151,7 +172,7 @@ export default function BreadsTab() {
       recordedAt: new Date().toISOString(),
       recordedBy: currentActor(),
     };
-    setBatches(current => current.map(batch => batch.id === selectedBatch.id ? {
+    await setBatches(current => current.map(batch => batch.id === selectedBatch.id ? {
       ...batch,
       rounds: batch.rounds.map(round => round.id === selectedRound.id ? { ...round, packingEntries: [...round.packingEntries, entry] } : round),
     } : batch));
@@ -198,7 +219,7 @@ export default function BreadsTab() {
                 <div className="divide-y divide-slate-100 rounded-lg border border-slate-200">
                   {recipe.map(line => (
                     <label key={line.id} className="flex cursor-pointer items-center gap-3 p-2.5 hover:bg-slate-50">
-                      <input type="checkbox" checked={Boolean(batch.checkedIngredients[line.id])} onChange={() => toggleIngredient(batch.id, line.id)} className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500" />
+                      <input type="checkbox" checked={Boolean(batch.checkedIngredients[line.id])} onChange={async () => { try { await toggleIngredient(batch.id, line.id); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500" />
                       <span className="min-w-0 flex-1 text-sm text-slate-700">{line.name}{line.optional && <span className="ml-1 text-xs text-slate-400">(optional · amount not configured)</span>}</span>
                       <span className="shrink-0 text-sm font-semibold text-slate-800">{line.optional ? '—' : formatAmount(line.baseAmount, line.unit)}</span>
                     </label>

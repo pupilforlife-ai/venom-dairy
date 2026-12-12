@@ -116,13 +116,13 @@ function ManagerFactoryChecklist() {
         if (status === 'completed' && payload.scope !== 'locks') {
           for (const point of factoryTemperaturePoints) {
             const answer = saved.payload.temperatures[point.id];
-            if (point.section !== 'cold') setStorageEvents(current => [...current, { id: crypto.randomUUID(), location: point.location, status: answer.status === 'active' ? point.section === 'milk' ? 'milk_present' : 'in_use' : 'empty', milkLotCode: answer.milkLotCode, recordedAt: saved.recorded_at, recordedBy: saved.recorded_by_name }]);
+            if (point.section !== 'cold') await setStorageEvents(current => [...current, { id: crypto.randomUUID(), location: point.location, status: answer.status === 'active' ? point.section === 'milk' ? 'milk_present' : 'in_use' : 'empty', milkLotCode: answer.milkLotCode, recordedAt: saved.recorded_at, recordedBy: saved.recorded_by_name }]);
             if (answer.status !== 'active') continue;
             const existing = temperatureReadings.find(reading => reading.id === answer.existingReadingId && reading.location === point.location && factoryDate(reading.recordedAt) === today);
             if (answer.existingReadingId && !existing) throw new Error('Selected reading is no longer available.');
             const value = existing ? factoryReadingValue(point, existing)! : answer.temperature!;
             const inRange = factoryTemperatureInRange(point, value);
-            if (!existing) addTemperatureReading({ location: point.location, temperature: value, targetMin: point.min ?? 0, targetMax: point.max ?? 0, recordedAt: saved.recorded_at, recordedBy: saved.recorded_by_name, factoryChecklistId: saved.id, ...(point.section === 'milk' ? { coldChainStorageReading: true, milkTemperature: value, milkTemperatureInRange: inRange, milkLotCode: answer.milkLotCode } : {}), ...(point.min === null ? point.max === null ? { rangeNotConfigured: true } : { upperLimitOnly: true } : {}) });
+            if (!existing) await addTemperatureReading({ location: point.location, temperature: value, targetMin: point.min ?? 0, targetMax: point.max ?? 0, recordedAt: saved.recorded_at, recordedBy: saved.recorded_by_name, factoryChecklistId: saved.id, ...(point.section === 'milk' ? { coldChainStorageReading: true, milkTemperature: value, milkTemperatureInRange: inRange, milkLotCode: answer.milkLotCode } : {}), ...(point.min === null ? point.max === null ? { rangeNotConfigured: true } : { upperLimitOnly: true } : {}) });
             saved.payload.temperatures[point.id] = { ...answer, temperature: value, observedAt: existing?.recordedAt || saved.recorded_at, recordedBy: existing?.recordedBy || saved.recorded_by_name, readingId: existing?.id, inRange, targetLabel: factoryTemperatureTarget(point) };
           }
         }
@@ -158,7 +158,7 @@ function ManagerFactoryChecklist() {
     </>}
 
     <Modal isOpen={editing} onClose={() => { if (!busy) setEditing(false); }} title={`${payload.scope === 'temperatures' ? 'Temperature check' : payload.scope === 'locks' ? 'Locks and lights' : 'Daily factory checklist'} · ${checkDate}`} size="lg">
-      <form className="space-y-5" onSubmit={event => { event.preventDefault(); void save(); }}>
+      <form className="space-y-5" onSubmit={async event => {try { event.preventDefault(); void await save(); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); }}}>
         <p className="text-sm text-slate-600">Your account name and recording timestamp are set automatically when saved (South African time / SAST), not when this form is opened. Earlier submissions remain in history.</p>
         {status === 'not_completed' ? <>
           <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">This records why an inspection was missed or the factory was closed. It does not mark checks as passed.</p>

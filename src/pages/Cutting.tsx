@@ -1,3 +1,4 @@
+import {useRef as useSaveOperationRef} from 'react';
 import { useState } from 'react';
 import {
   Scissors,
@@ -14,6 +15,7 @@ import { useToast } from '../components/Toast';
 import { Modal } from '../components/Modal';
 
 export default function Cutting() {
+  const pendingSaveHandlers = useSaveOperationRef(new Set<string>());
   const { productionRounds, intermediateLots, addIntermediateLot, updateIntermediateLot, recordProductionRoundActivity } = useApp();
   const { showToast } = useToast();
   const currentActor = typeof window === 'undefined' ? 'System' : window.localStorage.getItem('vejoy_user_username') || window.localStorage.getItem('vejoy_user_role') || 'User';
@@ -42,7 +44,10 @@ export default function Cutting() {
     notes: '',
   });
 
-  const handleCut = async () => {try {
+  const handleCut = async () => {
+    if (pendingSaveHandlers.current.has('handleCut')) return;
+    pendingSaveHandlers.current.add('handleCut');
+    try {try {
     if (!cutForm.batchId || !cutForm.cutBy) {
       showToast('error', 'Please fill in all required fields');
       return;
@@ -67,7 +72,7 @@ export default function Cutting() {
     });
 
     // Create intermediate lot for the cut product
-    addIntermediateLot({
+    await addIntermediateLot({
       lotCode: `IL-${round.milkLotCode}-S${round.shiftNumber}-R${round.roundNumber}-${round.type}-001`,
       productId: `paneer-${round.type.toLowerCase()}-cut`,
       productName: `${round.type === 'D' ? 'Malai' : 'Rozana'} Paneer (Cut)`,
@@ -87,7 +92,7 @@ export default function Cutting() {
 
     // Create PAN111 intermediate lot if applicable
     if (cutForm.pan111Weight > 0) {
-      addIntermediateLot({
+      await addIntermediateLot({
         lotCode: `PAN111-${round.milkLotCode}-S${round.shiftNumber}-R${round.roundNumber}`,
         productId: 'pan111',
         productName: 'PAN111 (Recovered Paneer)',
@@ -110,18 +115,28 @@ export default function Cutting() {
     setShowCutModal(false);
     setCutForm({ batchId: '', cutBy: '', cutType: '400g blocks', outputWeight: 0, pan111Weight: 0, wasteWeight: 0, notes: '' });
   }catch(error){showToast('error',(error as Error).message);}
+
+    } finally { pendingSaveHandlers.current.delete('handleCut'); }
   };
 
   // Freeze action: persist the stock movement so Packing can see it.
-  const handleFreeze = (lotId: string) => {
+  const handleFreeze = async (lotId: string) => {
+    if (pendingSaveHandlers.current.has('handleFreeze')) return;
+    pendingSaveHandlers.current.add('handleFreeze');
+    try {
+    try {
     const lot = intermediateLots.find((l) => l.id === lotId);
     if (!lot) return;
 
-    updateIntermediateLot(lotId, {
+    await updateIntermediateLot(lotId, {
       storageLocation: 'Dairy Container (Intermediate Freezer)',
       status: lot.currentQuantity > 0 ? 'available' : 'consumed',
     });
     showToast('success', `${lot.productName} moved to freezer`);
+
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
+
+    } finally { pendingSaveHandlers.current.delete('handleFreeze'); }
   };
 
   return (
@@ -214,12 +229,12 @@ export default function Cutting() {
                   </p>
                 </div>
                 <button
-                  onClick={() => {
+                  onClick={async () => {try {
                     const lot = intermediateLots.find(
                       (l) => l.sourceBatchId === round.id && l.productName.includes('Paneer')
                     );
-                    if (lot) handleFreeze(lot.id);
-                  }}
+                    if (lot) await handleFreeze(lot.id);
+                  } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); }}}
                   className="flex items-center gap-1 px-3 py-1.5 bg-indigo-100 text-indigo-700 rounded-lg text-sm font-medium hover:bg-indigo-200 transition-colors"
                 >
                   <Snowflake className="w-4 h-4" />

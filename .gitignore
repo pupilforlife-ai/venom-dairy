@@ -7,3 +7,6 @@ build/
 .env.*.local
 supabase/.temp/
 /previews/ingredient-balances-qa/
+/tmp/recovery-runtime/
+/supabase/diagnostics/evidence-20261212/
+/supabase/diagnostics/deployed-edge-20261212/

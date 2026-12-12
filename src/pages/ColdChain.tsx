@@ -1,3 +1,4 @@
+import {useRef as useSaveOperationRef} from 'react';
 import { useMemo, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Clock, Plus, Snowflake, Thermometer, Truck, XCircle } from 'lucide-react';
 import { useApp } from '../store/AppContext';
@@ -38,6 +39,7 @@ function getCurrentUserName() {
 }
 
 export default function ColdChain() {
+  const pendingSaveHandlers = useSaveOperationRef(new Set<string>());
   const { temperatureReadings, addTemperatureReading, milkLots } = useApp();
   const { showToast } = useToast();
   const [storageEvents, setStorageEvents] = useSupabaseState<StorageStateEvent[]>('vejoy_coldChainStorageEvents', []);
@@ -76,7 +78,7 @@ export default function ColdChain() {
   const dailyProgress = factoryTemperatureProgress(factoryDate(), temperatureReadings, storageEvents);
   const todayCount = (location: string) => dailyProgress.find(row => row.point.location === location)?.count || 0;
 
-  const recordStorageState = (location: string, status: StorageStateEvent['status']) => {
+  const recordStorageState = async (location: string, status: StorageStateEvent['status']) => {
     const recordedBy = getCurrentUserName();
     if (!recordedBy) {
       showToast('error', 'Sign in with a named user account before changing storage status');
@@ -91,11 +93,15 @@ export default function ColdChain() {
       recordedAt: new Date().toISOString(),
       recordedBy,
     };
-    setStorageEvents(current => [...current, event]);
+    await setStorageEvents(current => [...current, event]);
     showToast('success', status === 'empty' ? `${location} marked empty` : status === 'in_use' ? `${location} marked in use` : `Milk presence started for ${location}`);
   };
 
-  const handleLogReading = () => {
+  const handleLogReading = async () => {
+    if (pendingSaveHandlers.current.has('handleLogReading')) return;
+    pendingSaveHandlers.current.add('handleLogReading');
+    try {
+    try {
     const location = milkStorageLocations.find(option => option.location === newReading.location);
     if (!newReading.recordedBy.trim()) {
       showToast('error', 'Please enter who recorded this');
@@ -124,7 +130,7 @@ export default function ColdChain() {
       }
       const primaryTemperature = milkTemperature ?? storageTemperature!;
       const milkInRange = milkTemperature === undefined ? undefined : isRawMilkTemperatureInRange(milkTemperature);
-      addTemperatureReading({
+      await addTemperatureReading({
         location: location.location,
         temperature: primaryTemperature,
         targetMin: RAW_MILK_TEMP_MIN_C,
@@ -149,7 +155,7 @@ export default function ColdChain() {
         showToast('error', 'Enter a valid temperature');
         return;
       }
-      addTemperatureReading({
+      await addTemperatureReading({
         location: newReading.location,
         temperature,
         targetMin: profile?.targetMin ?? coolingTank?.min ?? 0,
@@ -166,6 +172,10 @@ export default function ColdChain() {
 
     setShowLogModal(false);
     setNewReading(current => ({ ...current, temperature: '', milkTemperature: '', storageTemperature: '' }));
+
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
+
+    } finally { pendingSaveHandlers.current.delete('handleLogReading'); }
   };
 
   const selectedMilkStorageLocation = milkStorageLocations.find(location => location.location === newReading.location);
@@ -219,8 +229,8 @@ export default function ColdChain() {
                 <p className={`mt-1 min-h-5 text-xs ${temperatureAlert ? 'font-semibold text-red-700' : 'text-slate-600'}`}>{stateEvent?.milkLotCode ? `Lot ${stateEvent.milkLotCode} · ` : ''}{latest ? `Latest: ${latest.milkTemperature !== undefined ? `milk ${latest.milkTemperature}°C` : `${latest.temperature}°C`}${temperatureAlert ? ' · MILK TEMP EXCURSION' : ''} at ${new Date(latest.recordedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : 'No temperature recorded yet'}</p>
               </> : <p className="mt-3 text-xs text-slate-500">No temperature checks required while empty.</p>}
               <div className="mt-3 flex gap-2">
-                {!active && <button onClick={() => recordStorageState(location.location, 'milk_present')} className="flex-1 rounded-lg border border-blue-200 bg-white px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-50">Milk in</button>}
-                {active && <button onClick={() => recordStorageState(location.location, 'empty')} className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100">Mark empty</button>}
+                {!active && <button onClick={async () => { try { await recordStorageState(location.location, 'milk_present'); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="flex-1 rounded-lg border border-blue-200 bg-white px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-50">Milk in</button>}
+                {active && <button onClick={async () => { try { await recordStorageState(location.location, 'empty'); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100">Mark empty</button>}
                 {active && <button onClick={() => { setNewReading(current => ({ ...current, location: location.location, milkLotCode: stateEvent?.milkLotCode || milkLots.find(lot => lot.status === 'active')?.lotCode || '' })); setShowLogModal(true); }} className="flex-1 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-700">Log check</button>}
               </div>
             </article>;
@@ -232,7 +242,7 @@ export default function ColdChain() {
       <section className="rounded-xl border border-slate-200 bg-white p-4"><h3 className="font-semibold text-slate-900">Cooling tanks</h3><p className="mt-1 text-xs text-slate-500">Shared with the daily factory checklist. Mark tanks in use / empty; record two readings daily while in use.</p><div className="mt-3 grid gap-3 sm:grid-cols-2">{coolingTanks.map(tank => {
         const state = currentStorageState.get(tank.location);
         const active = dailyProgress.find(row => row.point.id === tank.id)?.activity === 'active';
-        return <div key={tank.id} className="rounded-lg border border-slate-200 p-3"><p className="text-sm font-semibold">{tank.label} · {active ? 'In use' : state?.status === 'empty' ? 'Empty / not in use' : 'Status not confirmed'}</p><p className="mt-1 text-xs text-slate-500">{factoryTemperatureTarget(tank)}</p><p className="my-2 text-sm text-slate-600">{latestByLocation[tank.location] ? `${latestByLocation[tank.location].temperature}°C · ${new Date(latestByLocation[tank.location].recordedAt).toLocaleString()}` : 'No reading recorded'}</p><div className="flex flex-wrap gap-2"><button className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold" onClick={() => recordStorageState(tank.location, active ? 'empty' : 'in_use')}>{active ? 'Mark empty / not in use' : 'Mark in use'}</button>{!active && <button className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold" onClick={() => recordStorageState(tank.location, 'empty')}>Confirm empty</button>}<button className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white" onClick={() => { setNewReading(current => ({ ...current, location: tank.location })); setShowLogModal(true); }}>Log check</button></div></div>;
+        return <div key={tank.id} className="rounded-lg border border-slate-200 p-3"><p className="text-sm font-semibold">{tank.label} · {active ? 'In use' : state?.status === 'empty' ? 'Empty / not in use' : 'Status not confirmed'}</p><p className="mt-1 text-xs text-slate-500">{factoryTemperatureTarget(tank)}</p><p className="my-2 text-sm text-slate-600">{latestByLocation[tank.location] ? `${latestByLocation[tank.location].temperature}°C · ${new Date(latestByLocation[tank.location].recordedAt).toLocaleString()}` : 'No reading recorded'}</p><div className="flex flex-wrap gap-2"><button className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold" onClick={async () => { try { await recordStorageState(tank.location, active ? 'empty' : 'in_use'); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }}>{active ? 'Mark empty / not in use' : 'Mark in use'}</button>{!active && <button className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold" onClick={async () => { try { await recordStorageState(tank.location, 'empty'); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }}>Confirm empty</button>}<button className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white" onClick={() => { setNewReading(current => ({ ...current, location: tank.location })); setShowLogModal(true); }}>Log check</button></div></div>;
       })}</div></section>
 
       {temperatureReadings.length > 0 && <div className="rounded-xl border border-slate-200 bg-white p-4">

@@ -1,3 +1,4 @@
+import {useRef as useSaveOperationRef} from 'react';
 import { useState } from 'react';
 import {
   Fuel,
@@ -22,6 +23,7 @@ import { useToast } from '../components/Toast';
 import { Modal } from '../components/Modal';
 
 export default function Utilities() {
+  const pendingSaveHandlers = useSaveOperationRef(new Set<string>());
   const { utilityLogs, addUtilityLog } = useApp();
   const { showToast } = useToast();
 
@@ -53,7 +55,11 @@ export default function Utilities() {
     { name: 'Electricity', value: totalElectricity, color: '#10b981' },
   ];
 
-  const handleLogUtility = () => {
+  const handleLogUtility = async () => {
+    if (pendingSaveHandlers.current.has('handleLogUtility')) return;
+    pendingSaveHandlers.current.add('handleLogUtility');
+    try {
+    try {
     if (!newUtility.quantity || !newUtility.periodStart || !newUtility.periodEnd) {
       showToast('error', 'Please fill in all required fields');
       return;
@@ -61,7 +67,7 @@ export default function Utilities() {
 
     const totalCost = newUtility.quantity * newUtility.unitCost;
 
-    addUtilityLog({
+    await addUtilityLog({
       type: newUtility.type,
       periodStart: newUtility.periodStart,
       periodEnd: newUtility.periodEnd,
@@ -83,6 +89,10 @@ export default function Utilities() {
       unitCost: 0,
       notes: '',
     });
+
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
+
+    } finally { pendingSaveHandlers.current.delete('handleLogUtility'); }
   };
 
   // Auto-set UOM based on type

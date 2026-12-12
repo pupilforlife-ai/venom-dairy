@@ -1,3 +1,4 @@
+import {useRef as useSaveOperationRef} from 'react';
 import { Fragment, useState } from 'react';
 import { Plus, Package, CheckCircle2, Clock } from 'lucide-react';
 import { useApp } from '../store/AppContext';
@@ -204,11 +205,12 @@ export interface CrumbingBatch {
 
 interface CrumbingTabProps {
   crumbingBatches: CrumbingBatch[];
-  setCrumbingBatches: (value: CrumbingBatch[] | ((current: CrumbingBatch[]) => CrumbingBatch[])) => void;
+  setCrumbingBatches: (value: CrumbingBatch[] | ((current: CrumbingBatch[]) => CrumbingBatch[])) => Promise<void>;
   selectedMilkLotId: string;
 }
 
 export default function CrumbingTab({ crumbingBatches, setCrumbingBatches, selectedMilkLotId }: CrumbingTabProps) {
+  const pendingSaveHandlers = useSaveOperationRef(new Set<string>());
   const { productionRounds, milkLots, intermediateLots, updateMilkLot, updateIntermediateLot, recordHcpChillerReturn } = useApp();
   const { showToast } = useToast();
 
@@ -332,13 +334,13 @@ export default function CrumbingTab({ crumbingBatches, setCrumbingBatches, selec
     return latestBatch.balanceWeightKg === undefined ? 0 : Math.max(0, latestBatch.balanceWeightKg);
   };
 
-  const updateCrumbingBatch = (id: string, updates: Partial<CrumbingBatch>) => {
-    setCrumbingBatches(current => current.map(batch => batch.id === id ? { ...batch, ...updates } : batch));
+  const updateCrumbingBatch = async (id: string, updates: Partial<CrumbingBatch>) => {
+    await setCrumbingBatches(current => current.map(batch => batch.id === id ? { ...batch, ...updates } : batch));
   };
 
-  const saveIngredientBalances = (batchId: string, record: CoatingBalanceRecord) => {
+  const saveIngredientBalances = async (batchId: string, record: CoatingBalanceRecord) => {
     try {
-      setCrumbingBatches(current => {
+      await setCrumbingBatches(current => {
         if (!current.some(batch => batch.id === batchId)) throw new Error('This batch no longer exists. Reopen the board before recording balances.');
         return current.map(batch => batch.id === batchId ? appendCoatingBalance(batch, record) : batch);
       });
@@ -411,7 +413,7 @@ export default function CrumbingTab({ crumbingBatches, setCrumbingBatches, selec
     && getJpCreamCheeseCarryoverAvailable(candidate, forBatchId) > 0.001
   );
 
-  const saveJpPrepDraft = (batch: CrumbingBatch, nextForm: typeof jpPrepForm) => {
+  const saveJpPrepDraft = async (batch: CrumbingBatch, nextForm: typeof jpPrepForm) => {
     const pan111InputKg = Math.max(0, Number(nextForm.pan111InputKg) || 0);
     const carriedCreamCheeseKg = Math.max(0, Number(nextForm.carriedCreamCheeseKg) || 0);
     const carriedSource = crumbingBatches.find(candidate => candidate.id === nextForm.carriedCreamCheeseSourceBatchId);
@@ -424,7 +426,7 @@ export default function CrumbingTab({ crumbingBatches, setCrumbingBatches, selec
     const saltKg = pan111InputKg * (0.2 / 15);
     const newCreamCheeseMadeKg = pan111InputKg + creamKg + blackPepperKg + saltKg;
     setJpPrepForm(calculatedForm);
-    updateCrumbingBatch(batch.id, {
+    await updateCrumbingBatch(batch.id, {
       jpPrepping: {
         ...calculatedForm,
         crumbablePieces: Math.max(0, goodPieces) * 2,
@@ -441,8 +443,8 @@ export default function CrumbingTab({ crumbingBatches, setCrumbingBatches, selec
     });
   };
 
-  const updateJpPrepBucket = (batch: CrumbingBatch, bucketId: string, updates: Partial<(typeof jpPrepForm.buckets)[number]>) => {
-    saveJpPrepDraft(batch, {
+  const updateJpPrepBucket = async (batch: CrumbingBatch, bucketId: string, updates: Partial<(typeof jpPrepForm.buckets)[number]>) => {
+    await saveJpPrepDraft(batch, {
       ...jpPrepForm,
       buckets: jpPrepForm.buckets.map(bucket => {
         if (bucket.id !== bucketId) return bucket;
@@ -452,8 +454,8 @@ export default function CrumbingTab({ crumbingBatches, setCrumbingBatches, selec
     });
   };
 
-  const addJpPrepBucket = (batch: CrumbingBatch, nominalWeightKg: 2.5 | 5) => {
-    saveJpPrepDraft(batch, {
+  const addJpPrepBucket = async (batch: CrumbingBatch, nominalWeightKg: 2.5 | 5) => {
+    await saveJpPrepDraft(batch, {
       ...jpPrepForm,
       buckets: [...jpPrepForm.buckets, {
         id: `jp-bucket-${Date.now()}-${jpPrepForm.buckets.length}`,
@@ -467,7 +469,7 @@ export default function CrumbingTab({ crumbingBatches, setCrumbingBatches, selec
     });
   };
 
-  const updateJpFillingDraft = (batch: CrumbingBatch, changes: Partial<typeof jpFillingForm>) => {
+  const updateJpFillingDraft = async (batch: CrumbingBatch, changes: Partial<typeof jpFillingForm>) => {
     const nextForm = { ...jpFillingForm, ...changes };
     setJpFillingForm(nextForm);
     const crumbablePieces = batch.jpPrepping?.crumbablePieces || 0;
@@ -475,7 +477,7 @@ export default function CrumbingTab({ crumbingBatches, setCrumbingBatches, selec
     const creamCheeseAvailableKg = batch.jpPrepping?.totalCreamCheeseAvailableKg
       ?? (batch.jpPrepping ? batch.jpPrepping.pan111InputKg + batch.jpPrepping.creamKg + batch.jpPrepping.blackPepperKg + batch.jpPrepping.saltKg : 0);
     const creamCheeseLeftoverKg = Math.max(0, Number(nextForm.creamCheeseLeftoverKg) || 0);
-    updateCrumbingBatch(batch.id, {
+    await updateCrumbingBatch(batch.id, {
       jpFilling: {
         ...batch.jpFilling,
         damagedPieces,
@@ -554,13 +556,13 @@ export default function CrumbingTab({ crumbingBatches, setCrumbingBatches, selec
     return updates;
   };
 
-  const updateRecipeDraft = (changes: Partial<typeof recipeForm>) => {
+  const updateRecipeDraft = async (changes: Partial<typeof recipeForm>) => {
     const nextForm = { ...recipeForm, ...changes };
     setRecipeForm(nextForm);
     if (!selectedBatch) return;
     const batch = crumbingBatches.find(item => item.id === selectedBatch);
     if (!batch || batch.type !== 'SPP') return;
-    updateCrumbingBatch(selectedBatch, buildRecipeDraftUpdates(batch, nextForm));
+    await updateCrumbingBatch(selectedBatch, buildRecipeDraftUpdates(batch, nextForm));
   };
 
   const isBatchForSelectedMilkLot = (batch: CrumbingBatch) => {
@@ -625,7 +627,11 @@ export default function CrumbingTab({ crumbingBatches, setCrumbingBatches, selec
   };
 
   // Handlers
-  const handleCreateBatch = () => {
+  const handleCreateBatch = async () => {
+    if (pendingSaveHandlers.current.has('handleCreateBatch')) return;
+    pendingSaveHandlers.current.add('handleCreateBatch');
+    try {
+    try {
     const isManualSpp = newBatchForm.type === 'SPP' && newBatchForm.sourceBatchId === 'manual';
     const isPendingJp = newBatchForm.type === 'JP' && newBatchForm.sourceBatchId === 'pending';
     if ((!newBatchForm.sourceBatchId || ((isManualSpp || isPendingJp) && !newBatchForm.manualOrigin.trim())) || !newBatchForm.crumbingTeam.trim()) {
@@ -703,7 +709,7 @@ export default function CrumbingTab({ crumbingBatches, setCrumbingBatches, selec
         // Preserve offline/local-demo behavior until a server-backed pool has
         // opted into authoritative reconciliation. The database guards legacy
         // clients too; no existing production record is rewritten here.
-        updateMilkLot(source.id, { halloumiPool: { ...pool,
+        await updateMilkLot(source.id, { halloumiPool: { ...pool,
           usedInCrumbing: (pool.usedInCrumbing || 0) + sourceWeightKg,
           availableForCrumbing: Math.max(0, availableForCrumbing - sourceWeightKg),
         } });
@@ -738,7 +744,7 @@ export default function CrumbingTab({ crumbingBatches, setCrumbingBatches, selec
       ...(newBatchForm.type === 'HCP' ? initialHcpCrumbingState() : {}),
     };
 
-    setCrumbingBatches(current => [...current, newBatch]);
+    await setCrumbingBatches(current => [...current, newBatch]);
     showToast('success', `Crumbing batch created: ${batchCode}`);
     setShowNewBatchModal(false);
     if (newBatchForm.type === 'SPP') {
@@ -761,6 +767,10 @@ export default function CrumbingTab({ crumbingBatches, setCrumbingBatches, selec
       setHcpCrumbingForm(getHcpCrumbingForm(newBatch));
     }
     setNewBatchForm({ type: 'SPP', sourceBatchId: '', manualPaneerWeightKg: 0, manualOrigin: '', halloumiWeightKg: 0, crumbingTeam: '' });
+
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
+
+    } finally { pendingSaveHandlers.current.delete('handleCreateBatch'); }
   };
 
   const getClubEligibleSppBatches = () => crumbingBatches
@@ -776,7 +786,11 @@ export default function CrumbingTab({ crumbingBatches, setCrumbingBatches, selec
     )
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 
-  const handleClubSppBatches = () => {
+  const handleClubSppBatches = async () => {
+    if (pendingSaveHandlers.current.has('handleClubSppBatches')) return;
+    pendingSaveHandlers.current.add('handleClubSppBatches');
+    try {
+    try {
     const selected = getClubEligibleSppBatches().filter(batch => clubSppBatchIds.includes(batch.id));
     if (selected.length < 2) {
       showToast('error', 'Select at least two completed SPP batches to club');
@@ -797,7 +811,7 @@ export default function CrumbingTab({ crumbingBatches, setCrumbingBatches, selec
     const clubbedBatchIds = selected.map(batch => batch.id);
     const clubbedBatchCodes = selected.map(batch => batch.batchCode);
 
-    setCrumbingBatches(current => current.map(batch => {
+    await setCrumbingBatches(current => current.map(batch => {
       if (batch.id === primary.id) {
         return {
           ...batch,
@@ -857,6 +871,10 @@ export default function CrumbingTab({ crumbingBatches, setCrumbingBatches, selec
     setClubSppBatchIds([]);
     setShowClubSppModal(false);
     showToast('success', `Clubbed ${selected.length} SPP batches · ${traysCrumbed} trays ready for combined packing`);
+
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
+
+    } finally { pendingSaveHandlers.current.delete('handleClubSppBatches'); }
   };
 
   const getEligibleCombinedPackingBatches = (type: CrumbingType) =>
@@ -875,7 +893,11 @@ export default function CrumbingTab({ crumbingBatches, setCrumbingBatches, selec
     })), Number(combinedPackForm.traysPacked) || 0);
   };
 
-  const handleCombinedPacking = () => {
+  const handleCombinedPacking = async () => {
+    if (pendingSaveHandlers.current.has('handleCombinedPacking')) return;
+    pendingSaveHandlers.current.add('handleCombinedPacking');
+    try {
+    try {
     if (!combinedPackType) {
       showToast('error', 'Select a crumbing product to pack');
       return;
@@ -935,7 +957,7 @@ export default function CrumbingTab({ crumbingBatches, setCrumbingBatches, selec
       packedBy: combinedPackForm.packedBy.trim(),
     };
 
-    setCrumbingBatches(current => current.map(batch => {
+    await setCrumbingBatches(current => current.map(batch => {
       const allocation = allocationByBatch.get(batch.id);
       if (!allocation) return batch;
       const nextTraysPacked = batch.traysPacked + allocation.traysAllocated;
@@ -974,9 +996,17 @@ export default function CrumbingTab({ crumbingBatches, setCrumbingBatches, selec
     setCombinedPackBatchIds([]);
     setCombinedPackForm({ traysPacked: 0, sku: '', cases: 0, loose: 0, packedBy: '' });
     showToast('success', `Packed ${combinedRun.traysPacked} trays from ${allocations.length} ${combinedPackType} batches using FIFO`);
+
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
+
+    } finally { pendingSaveHandlers.current.delete('handleCombinedPacking'); }
   };
 
-  const handleCompleteProduction = () => {
+  const handleCompleteProduction = async () => {
+    if (pendingSaveHandlers.current.has('handleCompleteProduction')) return;
+    pendingSaveHandlers.current.add('handleCompleteProduction');
+    try {
+    try {
     if (!selectedBatch) return;
     const batch = crumbingBatches.find(item => item.id === selectedBatch);
     if (!batch || batch.type !== 'SPP') return;
@@ -1010,7 +1040,7 @@ export default function CrumbingTab({ crumbingBatches, setCrumbingBatches, selec
       return;
     }
     const normalizedWeightCrumbedKg = Math.max(0, sourceWeightKg - normalizedBalanceWeightKg - normalizedWastageKg);
-    updateCrumbingBatch(selectedBatch, {
+    await updateCrumbingBatch(selectedBatch, {
       status: 'crumbing',
       traysCrumbed: recipeForm.traysCrumbed,
       traysRemaining: recipeForm.traysCrumbed,
@@ -1033,9 +1063,17 @@ export default function CrumbingTab({ crumbingBatches, setCrumbingBatches, selec
       productionCompletedAt: new Date().toISOString(),
     });
     showToast('success', `Production completed · ${normalizedWeightCrumbedKg.toFixed(2)} kg crumbed · ${normalizedBalanceWeightKg.toFixed(2)} kg returned to source`);
+
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
+
+    } finally { pendingSaveHandlers.current.delete('handleCompleteProduction'); }
   };
 
-  const handleCompleteJpPrepping = (batch: CrumbingBatch) => {
+  const handleCompleteJpPrepping = async (batch: CrumbingBatch) => {
+    if (pendingSaveHandlers.current.has('handleCompleteJpPrepping')) return;
+    pendingSaveHandlers.current.add('handleCompleteJpPrepping');
+    try {
+    try {
     if (batch.type !== 'JP') return;
     const source = intermediateLots.find(lot => lot.id === batch.sourceBatchId);
     if ((!source || source.productId !== 'pan111') && !batch.pan111SourcePending) {
@@ -1085,7 +1123,7 @@ export default function CrumbingTab({ crumbingBatches, setCrumbingBatches, selec
     const blackPepperKg = pan111InputKg * (0.018 / 15);
     const saltKg = pan111InputKg * (0.2 / 15);
     const newCreamCheeseMadeKg = pan111InputKg + creamKg + blackPepperKg + saltKg;
-    updateCrumbingBatch(batch.id, {
+    await updateCrumbingBatch(batch.id, {
       status: 'jp_filling',
       sourceWeightKg: pan111InputKg,
       jpPrepping: {
@@ -1111,16 +1149,24 @@ export default function CrumbingTab({ crumbingBatches, setCrumbingBatches, selec
     });
     if (source) {
       const remainingPan111 = Math.max(0, source.currentQuantity - pan111InputKg);
-      updateIntermediateLot(source.id, {
+      await updateIntermediateLot(source.id, {
         currentQuantity: remainingPan111,
         status: remainingPan111 > 0.001 ? 'available' : 'consumed',
       });
     }
     setJpFillingForm({ damagedPieces: 0, traysFilled: 0, filledBy: jpPrepForm.preparedBy.trim(), creamCheeseLeftoverKg: 0, creamCheeseBalanceRecorded: false, creamCheeseDisposition: 'none' });
     showToast('success', `JP preparation completed · ${goodPieces * 2} crumbable jalapeño halves · ${pan111InputKg.toFixed(2)} kg PAN111 used`);
+
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
+
+    } finally { pendingSaveHandlers.current.delete('handleCompleteJpPrepping'); }
   };
 
-  const handleAddJpCreamCheeseMake = (batch: CrumbingBatch) => {
+  const handleAddJpCreamCheeseMake = async (batch: CrumbingBatch) => {
+    if (pendingSaveHandlers.current.has('handleAddJpCreamCheeseMake')) return;
+    pendingSaveHandlers.current.add('handleAddJpCreamCheeseMake');
+    try {
+    try {
     const prep = batch.jpPrepping;
     const pan111InputKg = Math.max(0, Number(additionalCreamCheesePan111Kg) || 0);
     if (!prep?.completedAt || batch.status !== 'jp_filling' || pan111InputKg <= 0) {
@@ -1155,7 +1201,7 @@ export default function CrumbingTab({ crumbingBatches, setCrumbingBatches, selec
     const nextBlackPepperKg = prep.blackPepperKg + blackPepperKg;
     const nextSaltKg = prep.saltKg + saltKg;
     const nextNewCreamCheeseMadeKg = (prep.newCreamCheeseMadeKg ?? (prep.pan111InputKg + prep.creamKg + prep.blackPepperKg + prep.saltKg)) + totalMadeKg;
-    updateCrumbingBatch(batch.id, {
+    await updateCrumbingBatch(batch.id, {
       sourceWeightKg: nextPan111InputKg,
       jpPrepping: {
         ...prep,
@@ -1170,16 +1216,24 @@ export default function CrumbingTab({ crumbingBatches, setCrumbingBatches, selec
     });
     if (source) {
       const remainingPan111 = Math.max(0, source.currentQuantity - pan111InputKg);
-      updateIntermediateLot(source.id, { currentQuantity: remainingPan111, status: remainingPan111 > 0.001 ? 'available' : 'consumed' });
+      await updateIntermediateLot(source.id, { currentQuantity: remainingPan111, status: remainingPan111 > 0.001 ? 'available' : 'consumed' });
     }
     setAdditionalCreamCheesePan111Kg(0);
     // More cheese changes the available input. Do not reuse the earlier
     // physical balance as if staff had weighed it after this addition.
     setJpFillingForm(current => ({ ...current, creamCheeseBalanceRecorded: false }));
     showToast('success', `Additional cream cheese recorded · ${pan111InputKg.toFixed(2)} kg PAN111 produced ${totalMadeKg.toFixed(2)} kg`);
+
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
+
+    } finally { pendingSaveHandlers.current.delete('handleAddJpCreamCheeseMake'); }
   };
 
-  const handleLinkJpPan111Source = (batch: CrumbingBatch) => {
+  const handleLinkJpPan111Source = async (batch: CrumbingBatch) => {
+    if (pendingSaveHandlers.current.has('handleLinkJpPan111Source')) return;
+    pendingSaveHandlers.current.add('handleLinkJpPan111Source');
+    try {
+    try {
     const source = intermediateLots.find(lot => lot.id === jpSourceLinkSelection && lot.productId === 'pan111');
     if (!batch.pan111SourcePending || !source) {
       showToast('error', 'Select an available PAN111 source lot');
@@ -1193,9 +1247,9 @@ export default function CrumbingTab({ crumbingBatches, setCrumbingBatches, selec
     }
     if (shouldDeductNow && pan111RecordedKg > 0) {
       const remainingPan111 = Math.max(0, source.currentQuantity - pan111RecordedKg);
-      updateIntermediateLot(source.id, { currentQuantity: remainingPan111, status: remainingPan111 > 0.001 ? 'available' : 'consumed' });
+      await updateIntermediateLot(source.id, { currentQuantity: remainingPan111, status: remainingPan111 > 0.001 ? 'available' : 'consumed' });
     }
-    updateCrumbingBatch(batch.id, {
+    await updateCrumbingBatch(batch.id, {
       sourceBatchId: source.id,
       sourceBatchCode: source.lotCode,
       pan111SourcePending: false,
@@ -1203,9 +1257,17 @@ export default function CrumbingTab({ crumbingBatches, setCrumbingBatches, selec
     });
     setJpSourceLinkSelection('');
     showToast('success', `PAN111 source linked to ${source.lotCode}${shouldDeductNow ? ` and ${pan111RecordedKg.toFixed(2)} kg reconciled` : ''}`);
+
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
+
+    } finally { pendingSaveHandlers.current.delete('handleLinkJpPan111Source'); }
   };
 
-  const handleCompleteJpFilling = (batch: CrumbingBatch) => {
+  const handleCompleteJpFilling = async (batch: CrumbingBatch) => {
+    if (pendingSaveHandlers.current.has('handleCompleteJpFilling')) return;
+    pendingSaveHandlers.current.add('handleCompleteJpFilling');
+    try {
+    try {
     const crumbablePieces = batch.jpPrepping?.crumbablePieces || 0;
     if (batch.type !== 'JP' || crumbablePieces <= 0) return;
     if (!Number.isInteger(jpFillingForm.damagedPieces) || jpFillingForm.damagedPieces < 0 || jpFillingForm.damagedPieces > crumbablePieces) {
@@ -1229,7 +1291,7 @@ export default function CrumbingTab({ crumbingBatches, setCrumbingBatches, selec
     }
     const now = new Date().toISOString();
     const filledPieces = crumbablePieces - jpFillingForm.damagedPieces;
-    updateCrumbingBatch(batch.id, {
+    await updateCrumbingBatch(batch.id, {
       status: 'jp_filling_frozen',
       jpFilling: {
         ...batch.jpFilling,
@@ -1257,14 +1319,18 @@ export default function CrumbingTab({ crumbingBatches, setCrumbingBatches, selec
       breadingMultiplier: 0,
     });
     showToast('success', `Cheese filling completed and frozen · ${filledPieces} filled pieces in ${jpFillingForm.traysFilled} trays`);
+
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
+
+    } finally { pendingSaveHandlers.current.delete('handleCompleteJpFilling'); }
   };
 
-  const updateJpCrumbingDraft = (batch: CrumbingBatch, changes: Partial<typeof jpCrumbingForm>) => {
+  const updateJpCrumbingDraft = async (batch: CrumbingBatch, changes: Partial<typeof jpCrumbingForm>) => {
     const nextForm = { ...jpCrumbingForm, ...changes };
     setJpCrumbingForm(nextForm);
     const filledPieces = batch.jpFilling?.filledPieces || 0;
     const damagedPieces = Math.min(filledPieces, Math.max(0, Math.trunc(nextForm.damagedPieces || 0)));
-    updateCrumbingBatch(batch.id, {
+    await updateCrumbingBatch(batch.id, {
       recipe: {
         flavourMultiplier: nextForm.predustMultiplier,
         batterMultiplier: nextForm.batterMultiplier,
@@ -1293,7 +1359,11 @@ export default function CrumbingTab({ crumbingBatches, setCrumbingBatches, selec
     });
   };
 
-  const handleCompleteJpCrumbing = (batch: CrumbingBatch) => {
+  const handleCompleteJpCrumbing = async (batch: CrumbingBatch) => {
+    if (pendingSaveHandlers.current.has('handleCompleteJpCrumbing')) return;
+    pendingSaveHandlers.current.add('handleCompleteJpCrumbing');
+    try {
+    try {
     const filledPieces = batch.jpFilling?.filledPieces || 0;
     const { damagedPieces, traysCrumbed, crumbedBy, predustMultiplier, batterMultiplier, breadingMultiplier } = jpCrumbingForm;
     if (!Number.isInteger(damagedPieces) || damagedPieces < 0 || damagedPieces > filledPieces) {
@@ -1310,7 +1380,7 @@ export default function CrumbingTab({ crumbingBatches, setCrumbingBatches, selec
     }
     const finalCrumbedPieces = Math.max(0, filledPieces - damagedPieces);
     const now = new Date().toISOString();
-    updateCrumbingBatch(batch.id, {
+    await updateCrumbingBatch(batch.id, {
       status: 'crumbing',
       traysCrumbed,
       traysRemaining: traysCrumbed,
@@ -1344,29 +1414,42 @@ export default function CrumbingTab({ crumbingBatches, setCrumbingBatches, selec
       },
     });
     showToast('success', `JP crumbing completed · ${finalCrumbedPieces} pieces in ${traysCrumbed} trays. Freeze before frying.`);
+
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
+
+    } finally { pendingSaveHandlers.current.delete('handleCompleteJpCrumbing'); }
   };
 
-  const updateHcpCrumbingDraft = (batch: CrumbingBatch, changes: Partial<typeof hcpCrumbingForm>) => {
+  const updateHcpCrumbingDraft = async (batch: CrumbingBatch, changes: Partial<typeof hcpCrumbingForm>) => {
     const nextForm = { ...hcpCrumbingForm, ...changes };
     try {
       const updates = buildHcpDraftUpdates(batch, nextForm, new Date().toISOString());
       setHcpCrumbingForm(nextForm);
-      updateCrumbingBatch(batch.id, updates);
+      await updateCrumbingBatch(batch.id, updates);
     } catch (error) { showToast('error', error instanceof Error ? error.message : 'Could not record HCP details'); }
   };
 
-  const handleCompleteHcpCrumbing = (batch: CrumbingBatch) => {
+  const handleCompleteHcpCrumbing = async (batch: CrumbingBatch) => {
+    if (pendingSaveHandlers.current.has('handleCompleteHcpCrumbing')) return;
+    pendingSaveHandlers.current.add('handleCompleteHcpCrumbing');
+    try {
     try {
       const updates = buildHcpCompletionUpdates(batch, hcpCrumbingForm, new Date().toISOString(), window.localStorage.getItem('vejoy_user_username') || hcpCrumbingForm.crumbedBy.trim());
       if (updates.hcpBalanceDisposition === 'chiller' && !milkLots.find(lot => lot.id === batch.sourceBatchId)?.halloumiPool) throw new Error('The source Halloumi pool is missing; review it before returning the balance to the chiller.');
-      updateCrumbingBatch(batch.id, updates);
-      if (updates.hcpBalanceDisposition === 'chiller') recordHcpChillerReturn({ ...batch, ...updates });
+      await updateCrumbingBatch(batch.id, updates);
+      if (updates.hcpBalanceDisposition === 'chiller') await recordHcpChillerReturn({ ...batch, ...updates });
       setShowHcpCompletionModal(false);
       showToast('success', `HCP crumbing completed · ${hcpCrumbingForm.traysCrumbed} trays ready to freeze`);
     } catch (error) { showToast('error', error instanceof Error ? error.message : 'Could not complete HCP crumbing'); }
+
+    } finally { pendingSaveHandlers.current.delete('handleCompleteHcpCrumbing'); }
   };
 
-  const handleFreeze = (batchId: string) => {
+  const handleFreeze = async (batchId: string) => {
+    if (pendingSaveHandlers.current.has('handleFreeze')) return;
+    pendingSaveHandlers.current.add('handleFreeze');
+    try {
+    try {
     const batch = crumbingBatches.find(item => item.id === batchId);
     if (batch?.type === 'SPP' && !batch.productionCompletedAt) {
       showToast('error', 'Complete the SPP production details, including the balance paneer, first');
@@ -1376,13 +1459,21 @@ export default function CrumbingTab({ crumbingBatches, setCrumbingBatches, selec
       showToast('error', 'Complete the HCP Predust, batter, and Adajio record before freezing');
       return;
     }
-    setCrumbingBatches(crumbingBatches.map(b => 
+    await setCrumbingBatches(crumbingBatches.map(b =>
       b.id === batchId ? { ...b, status: 'frozen' } : b
     ));
     showToast('success', 'Batch frozen');
+
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
+
+    } finally { pendingSaveHandlers.current.delete('handleFreeze'); }
   };
 
-  const handleStartFrying = () => {
+  const handleStartFrying = async () => {
+    if (pendingSaveHandlers.current.has('handleStartFrying')) return;
+    pendingSaveHandlers.current.add('handleStartFrying');
+    try {
+    try {
     if (!selectedBatch || trayForm.traysFried <= 0) {
       showToast('error', 'Please enter valid tray count');
       return;
@@ -1395,7 +1486,7 @@ export default function CrumbingTab({ crumbingBatches, setCrumbingBatches, selec
       return;
     }
 
-    setCrumbingBatches(crumbingBatches.map(b => {
+    await setCrumbingBatches(crumbingBatches.map(b => {
       if (b.id === selectedBatch) {
         return {
           ...b,
@@ -1413,9 +1504,17 @@ export default function CrumbingTab({ crumbingBatches, setCrumbingBatches, selec
     showToast('success', `Fried ${trayForm.traysFried} trays at ${trayForm.fryTemperature}°C for ${trayForm.fryTime}s`);
     setShowTrayModal(false);
     setTrayForm({ traysFried: 0, fryingTeam: '', fryTemperature: 185, fryTime: 20 });
+
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
+
+    } finally { pendingSaveHandlers.current.delete('handleStartFrying'); }
   };
 
-  const handlePack = () => {
+  const handlePack = async () => {
+    if (pendingSaveHandlers.current.has('handlePack')) return;
+    pendingSaveHandlers.current.add('handlePack');
+    try {
+    try {
     if (!selectedBatch || packForm.traysPacked <= 0 || !packForm.sku || packForm.cases < 0 || packForm.loose < 0) {
       showToast('error', 'Select a SKU and enter valid tray and pack quantities');
       return;
@@ -1435,7 +1534,7 @@ export default function CrumbingTab({ crumbingBatches, setCrumbingBatches, selec
     }
     const weightKg = getCrumbingPackWeight(definition, packForm.cases, packForm.loose);
 
-    setCrumbingBatches(crumbingBatches.map(b => {
+    await setCrumbingBatches(crumbingBatches.map(b => {
       if (b.id === selectedBatch) {
         const existingPacked = b.packedSkus || [];
         const nextTraysPacked = b.traysPacked + packForm.traysPacked;
@@ -1458,13 +1557,25 @@ export default function CrumbingTab({ crumbingBatches, setCrumbingBatches, selec
     showToast('success', `Packed ${packForm.traysPacked} trays (${packForm.cases} cases + ${packForm.loose} loose)`);
     setShowPackModal(false);
     setPackForm({ traysPacked: 0, sku: '', cases: 0, loose: 0 });
+
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
+
+    } finally { pendingSaveHandlers.current.delete('handlePack'); }
   };
 
-  const handleHandOver = (batchId: string) => {
-    setCrumbingBatches(crumbingBatches.map(b => 
+  const handleHandOver = async (batchId: string) => {
+    if (pendingSaveHandlers.current.has('handleHandOver')) return;
+    pendingSaveHandlers.current.add('handleHandOver');
+    try {
+    try {
+    await setCrumbingBatches(crumbingBatches.map(b =>
       b.id === batchId ? { ...b, status: 'handed_over' } : b
     ));
     showToast('success', 'Batch handed over');
+
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
+
+    } finally { pendingSaveHandlers.current.delete('handleHandOver'); }
   };
 
   const getActionButtons = (batch: CrumbingBatch) => {
@@ -1530,7 +1641,7 @@ export default function CrumbingTab({ crumbingBatches, setCrumbingBatches, selec
       buttons.push(
         <button
           key="freeze"
-          onClick={() => handleFreeze(batch.id)}
+          onClick={async () => { try { await handleFreeze(batch.id); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }}
           className="px-3 py-1.5 bg-blue-500 text-white rounded text-xs font-medium hover:bg-blue-600"
         >
           Freeze
@@ -1576,7 +1687,7 @@ export default function CrumbingTab({ crumbingBatches, setCrumbingBatches, selec
       buttons.push(
         <button
           key="handover"
-          onClick={() => handleHandOver(batch.id)}
+          onClick={async () => { try { await handleHandOver(batch.id); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }}
           className="flex items-center gap-1 px-3 py-1.5 bg-emerald-700 text-white rounded text-xs font-medium hover:bg-emerald-800"
         >
           <CheckCircle2 className="w-3 h-3" /> Hand Over
@@ -1618,30 +1729,30 @@ export default function CrumbingTab({ crumbingBatches, setCrumbingBatches, selec
           <div className="rounded-lg border border-amber-200 bg-amber-50 p-3">
             <div className="text-xs font-semibold uppercase tracking-wide text-amber-900">Flavour coat</div>
             <div className="mt-1 text-sm text-amber-950">800 g Iyabab + 200 g Predust</div>
-            <div className="mt-3 flex items-center justify-between gap-2"><span className="text-xs text-amber-800">× {recipeForm.flavourMultiplier}</span><button type="button" onClick={() => updateRecipeDraft({ flavourMultiplier: recipeForm.flavourMultiplier + 1 })} className="rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-700">+1</button></div>
+            <div className="mt-3 flex items-center justify-between gap-2"><span className="text-xs text-amber-800">× {recipeForm.flavourMultiplier}</span><button type="button" onClick={async () => { try { await updateRecipeDraft({ flavourMultiplier: recipeForm.flavourMultiplier + 1 }); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-700">+1</button></div>
             <div className="mt-2 text-xs text-amber-900">Total: {(recipeForm.flavourMultiplier * 0.8).toFixed(2)} kg Iyabab + {(recipeForm.flavourMultiplier * 0.2).toFixed(2)} kg Predust</div>
           </div>
 
           <div className="rounded-lg border border-blue-200 bg-blue-50 p-3">
             <div className="text-xs font-semibold uppercase tracking-wide text-blue-900">Batter coat</div>
             <div className="mt-1 text-sm text-blue-950">1 kg Iyababa + 2.5 L water</div>
-            <div className="mt-3 flex items-center justify-between gap-2"><span className="text-xs text-blue-800">× {recipeForm.batterMultiplier}</span><button type="button" onClick={() => updateRecipeDraft({ batterMultiplier: recipeForm.batterMultiplier + 1 })} className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700">+1</button></div>
+            <div className="mt-3 flex items-center justify-between gap-2"><span className="text-xs text-blue-800">× {recipeForm.batterMultiplier}</span><button type="button" onClick={async () => { try { await updateRecipeDraft({ batterMultiplier: recipeForm.batterMultiplier + 1 }); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700">+1</button></div>
             <div className="mt-2 text-xs text-blue-900">Total: {recipeForm.batterMultiplier.toFixed(2)} kg Iyababa · {(recipeForm.batterMultiplier * 2.5).toFixed(2)} L water</div>
           </div>
 
           <div className="rounded-lg border border-purple-200 bg-purple-50 p-3">
             <div className="text-xs font-semibold uppercase tracking-wide text-purple-900">Breading coat</div>
             <div className="mt-1 text-sm text-purple-950">1 kg Adajio</div>
-            <div className="mt-3 flex items-center justify-between gap-2"><span className="text-xs text-purple-800">× {recipeForm.breadingMultiplier}</span><button type="button" onClick={() => updateRecipeDraft({ breadingMultiplier: recipeForm.breadingMultiplier + 1 })} className="rounded-lg bg-purple-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-purple-700">+1</button></div>
+            <div className="mt-3 flex items-center justify-between gap-2"><span className="text-xs text-purple-800">× {recipeForm.breadingMultiplier}</span><button type="button" onClick={async () => { try { await updateRecipeDraft({ breadingMultiplier: recipeForm.breadingMultiplier + 1 }); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="rounded-lg bg-purple-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-purple-700">+1</button></div>
             <div className="mt-2 text-xs text-purple-900">Total: {recipeForm.breadingMultiplier.toFixed(2)} kg Adajio</div>
           </div>
         </div>
 
         <div className="mt-3 rounded-lg border border-slate-200 bg-white p-3">
           <div className="grid gap-3 sm:grid-cols-3">
-            <label className="block"><span className="text-xs font-medium uppercase tracking-wide text-slate-600">Balance paneer recorded (kg)</span><input type="number" min="0" step="0.01" value={recipeForm.balanceWeightKg} onChange={(event) => updateRecipeDraft({ balanceWeightKg: Number(event.target.value) || 0, balanceRecorded: true })} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm" /></label>
-            <label className="block"><span className="text-xs font-medium uppercase tracking-wide text-slate-600">Wastage (kg)</span><input type="number" min="0" step="0.01" value={recipeForm.wastageKg} onChange={(event) => updateRecipeDraft({ wastageKg: Number(event.target.value) || 0 })} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm" /></label>
-            <label className="block"><span className="text-xs font-medium uppercase tracking-wide text-slate-600">No. of trays</span><input type="number" min="1" step="1" value={recipeForm.traysCrumbed} onChange={(event) => updateRecipeDraft({ traysCrumbed: Number(event.target.value) || 0 })} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm" /></label>
+            <label className="block"><span className="text-xs font-medium uppercase tracking-wide text-slate-600">Balance paneer recorded (kg)</span><input type="number" min="0" step="0.01" value={recipeForm.balanceWeightKg} onChange={async (event) => { try { await updateRecipeDraft({ balanceWeightKg: Number(event.target.value) || 0, balanceRecorded: true }); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm" /></label>
+            <label className="block"><span className="text-xs font-medium uppercase tracking-wide text-slate-600">Wastage (kg)</span><input type="number" min="0" step="0.01" value={recipeForm.wastageKg} onChange={async (event) => { try { await updateRecipeDraft({ wastageKg: Number(event.target.value) || 0 }); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm" /></label>
+            <label className="block"><span className="text-xs font-medium uppercase tracking-wide text-slate-600">No. of trays</span><input type="number" min="1" step="1" value={recipeForm.traysCrumbed} onChange={async (event) => { try { await updateRecipeDraft({ traysCrumbed: Number(event.target.value) || 0 }); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm" /></label>
           </div>
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm"><span className="text-slate-600">Weight crumbed (auto)</span><strong className="text-emerald-700">{weightCrumbedKg.toFixed(2)} kg</strong></div>
           <div className="mt-1 text-xs text-slate-500">Mass balance: source weight = crumbed weight + recorded balance + wastage. Water is excluded from dry ingredient totals. The balance returns to the source pool for the next batch.</div>
@@ -1697,7 +1808,7 @@ export default function CrumbingTab({ crumbingBatches, setCrumbingBatches, selec
                 <option value="">Select the PAN111 source lot...</option>
                 {intermediateLots.filter(lot => lot.productId === 'pan111' && lot.status === 'available').map(lot => <option key={lot.id} value={lot.id}>{lot.lotCode} · {lot.currentQuantity.toFixed(2)} kg available</option>)}
               </select>
-              <button type="button" onClick={() => handleLinkJpPan111Source(batch)} className="rounded-lg bg-amber-700 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-800">Link and reconcile source</button>
+              <button type="button" onClick={async () => { try { await handleLinkJpPan111Source(batch); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="rounded-lg bg-amber-700 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-800">Link and reconcile source</button>
             </div>
           </div>
         )}
@@ -1741,8 +1852,8 @@ export default function CrumbingTab({ crumbingBatches, setCrumbingBatches, selec
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div><div className="text-sm font-bold text-slate-900">Phase 1 · Jalapeño and cream-cheese preparation</div><div className="text-xs text-slate-500">Weigh every bucket before and after draining its brine.</div></div>
               <div className="flex gap-2">
-                <button type="button" onClick={() => addJpPrepBucket(batch, 2.5)} className="rounded-lg bg-lime-600 px-3 py-2 text-xs font-semibold text-white hover:bg-lime-700">+ 2.5 kg bucket</button>
-                <button type="button" onClick={() => addJpPrepBucket(batch, 5)} className="rounded-lg bg-lime-700 px-3 py-2 text-xs font-semibold text-white hover:bg-lime-800">+ 5 kg bucket</button>
+                <button type="button" onClick={async () => { try { await addJpPrepBucket(batch, 2.5); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="rounded-lg bg-lime-600 px-3 py-2 text-xs font-semibold text-white hover:bg-lime-700">+ 2.5 kg bucket</button>
+                <button type="button" onClick={async () => { try { await addJpPrepBucket(batch, 5); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="rounded-lg bg-lime-700 px-3 py-2 text-xs font-semibold text-white hover:bg-lime-800">+ 5 kg bucket</button>
               </div>
             </div>
 
@@ -1752,14 +1863,14 @@ export default function CrumbingTab({ crumbingBatches, setCrumbingBatches, selec
               <div className="space-y-2">
                 {jpPrepForm.buckets.map((bucket, index) => (
                   <div key={bucket.id} className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-                    <div className="flex items-center justify-between gap-2"><div><div className="text-xs font-bold text-slate-800">Bucket {index + 1} · {bucket.nominalWeightKg} kg size</div><div className="mt-1 text-[11px] text-slate-500">Brine removed: {Math.max(0, bucket.rawWeightKg - bucket.drainedWeightKg).toFixed(2)} kg</div></div><button type="button" onClick={() => saveJpPrepDraft(batch, { ...jpPrepForm, buckets: jpPrepForm.buckets.filter(item => item.id !== bucket.id) })} className="rounded-lg border border-red-200 bg-white px-3 py-2 text-xs font-semibold text-red-600 hover:bg-red-50">Remove</button></div>
+                    <div className="flex items-center justify-between gap-2"><div><div className="text-xs font-bold text-slate-800">Bucket {index + 1} · {bucket.nominalWeightKg} kg size</div><div className="mt-1 text-[11px] text-slate-500">Brine removed: {Math.max(0, bucket.rawWeightKg - bucket.drainedWeightKg).toFixed(2)} kg</div></div><button type="button" onClick={async () => { try { await saveJpPrepDraft(batch, { ...jpPrepForm, buckets: jpPrepForm.buckets.filter(item => item.id !== bucket.id) }); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="rounded-lg border border-red-200 bg-white px-3 py-2 text-xs font-semibold text-red-600 hover:bg-red-50">Remove</button></div>
                     <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                      <label className="text-xs text-slate-600">Raw weight (kg)<input type="number" min="0" step="0.01" value={bucket.rawWeightKg || ''} onChange={(event) => updateJpPrepBucket(batch, bucket.id, { rawWeightKg: Number(event.target.value) || 0 })} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm" /></label>
-                      <label className="text-xs text-slate-600">Drained weight (kg)<input type="number" min="0" step="0.01" value={bucket.drainedWeightKg || ''} onChange={(event) => updateJpPrepBucket(batch, bucket.id, { drainedWeightKg: Number(event.target.value) || 0 })} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm" /></label>
+                      <label className="text-xs text-slate-600">Raw weight (kg)<input type="number" min="0" step="0.01" value={bucket.rawWeightKg || ''} onChange={async (event) => { try { await updateJpPrepBucket(batch, bucket.id, { rawWeightKg: Number(event.target.value) || 0 }); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm" /></label>
+                      <label className="text-xs text-slate-600">Drained weight (kg)<input type="number" min="0" step="0.01" value={bucket.drainedWeightKg || ''} onChange={async (event) => { try { await updateJpPrepBucket(batch, bucket.id, { drainedWeightKg: Number(event.target.value) || 0 }); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm" /></label>
                     </div>
                     <div className="mt-2 grid gap-2 sm:grid-cols-3">
-                      <label className="text-xs font-medium text-slate-600">Good jalapeños<input type="number" min="0" step="1" value={bucket.goodPieces || ''} onChange={(event) => updateJpPrepBucket(batch, bucket.id, { goodPieces: Number(event.target.value) || 0 })} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm" /></label>
-                      <label className="text-xs font-medium text-slate-600">Damaged jalapeños<input type="number" min="0" step="1" value={bucket.damagedPieces || ''} onChange={(event) => updateJpPrepBucket(batch, bucket.id, { damagedPieces: Number(event.target.value) || 0 })} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm" /></label>
+                      <label className="text-xs font-medium text-slate-600">Good jalapeños<input type="number" min="0" step="1" value={bucket.goodPieces || ''} onChange={async (event) => { try { await updateJpPrepBucket(batch, bucket.id, { goodPieces: Number(event.target.value) || 0 }); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm" /></label>
+                      <label className="text-xs font-medium text-slate-600">Damaged jalapeños<input type="number" min="0" step="1" value={bucket.damagedPieces || ''} onChange={async (event) => { try { await updateJpPrepBucket(batch, bucket.id, { damagedPieces: Number(event.target.value) || 0 }); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm" /></label>
                       <label className="text-xs font-medium text-slate-600">Total jalapeños (auto)<input type="number" readOnly value={bucket.totalPieces} className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-100 px-3 py-2 text-sm font-semibold text-slate-700" /></label>
                     </div>
                     <div className={`mt-2 rounded-lg px-3 py-2 text-xs ${bucket.totalPieces > 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-900'}`}>Bucket total: {bucket.goodPieces || 0} good + {bucket.damagedPieces || 0} damaged = <strong>{bucket.totalPieces || 0}</strong> · crumbable pieces: <strong>{Math.max(0, bucket.goodPieces) * 2}</strong></div>
@@ -1773,15 +1884,15 @@ export default function CrumbingTab({ crumbingBatches, setCrumbingBatches, selec
               <div className="text-sm font-bold text-violet-950">Old cream-cheese carryover (optional)</div>
               <div className="mt-1 text-xs text-violet-800">Use cream cheese carried forward from an earlier JP batch before making more.</div>
               <div className="mt-2 grid gap-3 sm:grid-cols-2">
-                <label className="text-xs font-medium text-violet-900">Previous JP batch<select value={jpPrepForm.carriedCreamCheeseSourceBatchId} onChange={(event) => saveJpPrepDraft(batch, { ...jpPrepForm, carriedCreamCheeseSourceBatchId: event.target.value, carriedCreamCheeseKg: 0 })} className="mt-1 w-full rounded-lg border border-violet-200 bg-white px-3 py-2 text-sm"><option value="">No old cream cheese</option>{carryoverSources.map(candidate => <option key={candidate.id} value={candidate.id}>{candidate.batchCode} · {getJpCreamCheeseCarryoverAvailable(candidate, batch.id).toFixed(2)} kg available</option>)}</select></label>
-                <label className="text-xs font-medium text-violet-900">Old cream cheese used (kg)<input type="number" min="0" step="0.01" disabled={!selectedCarryoverSource} value={jpPrepForm.carriedCreamCheeseKg || ''} onChange={(event) => saveJpPrepDraft(batch, { ...jpPrepForm, carriedCreamCheeseKg: Number(event.target.value) || 0 })} className="mt-1 w-full rounded-lg border border-violet-200 bg-white px-3 py-2 text-sm disabled:bg-slate-100" /><span className="mt-1 block font-normal">Available from selected batch: {selectedCarryoverAvailableKg.toFixed(2)} kg</span></label>
+                <label className="text-xs font-medium text-violet-900">Previous JP batch<select value={jpPrepForm.carriedCreamCheeseSourceBatchId} onChange={async (event) => { try { await saveJpPrepDraft(batch, { ...jpPrepForm, carriedCreamCheeseSourceBatchId: event.target.value, carriedCreamCheeseKg: 0 }); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="mt-1 w-full rounded-lg border border-violet-200 bg-white px-3 py-2 text-sm"><option value="">No old cream cheese</option>{carryoverSources.map(candidate => <option key={candidate.id} value={candidate.id}>{candidate.batchCode} · {getJpCreamCheeseCarryoverAvailable(candidate, batch.id).toFixed(2)} kg available</option>)}</select></label>
+                <label className="text-xs font-medium text-violet-900">Old cream cheese used (kg)<input type="number" min="0" step="0.01" disabled={!selectedCarryoverSource} value={jpPrepForm.carriedCreamCheeseKg || ''} onChange={async (event) => { try { await saveJpPrepDraft(batch, { ...jpPrepForm, carriedCreamCheeseKg: Number(event.target.value) || 0 }); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="mt-1 w-full rounded-lg border border-violet-200 bg-white px-3 py-2 text-sm disabled:bg-slate-100" /><span className="mt-1 block font-normal">Available from selected batch: {selectedCarryoverAvailableKg.toFixed(2)} kg</span></label>
               </div>
             </div>
 
             <div className="rounded-lg border border-cyan-200 bg-cyan-50 p-3">
               <div className="text-sm font-bold text-cyan-950">Cream-cheese recipe</div>
               <div className="mt-2 grid gap-3 sm:grid-cols-2">
-                <label className="text-xs font-medium text-cyan-900">PAN111 used (kg)<input type="number" min="0" step="0.01" value={jpPrepForm.pan111InputKg || ''} onChange={(event) => saveJpPrepDraft(batch, { ...jpPrepForm, pan111InputKg: Number(event.target.value) || 0 })} className="mt-1 w-full rounded-lg border border-cyan-200 bg-white px-3 py-2 text-sm" /><span className="mt-1 block font-normal text-cyan-700">{batch.pan111SourcePending ? 'Source quantity will be reconciled when the pending lot is linked.' : `Available in source: ${(source?.currentQuantity || 0).toFixed(2)} kg`}</span></label>
+                <label className="text-xs font-medium text-cyan-900">PAN111 used (kg)<input type="number" min="0" step="0.01" value={jpPrepForm.pan111InputKg || ''} onChange={async (event) => { try { await saveJpPrepDraft(batch, { ...jpPrepForm, pan111InputKg: Number(event.target.value) || 0 }); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="mt-1 w-full rounded-lg border border-cyan-200 bg-white px-3 py-2 text-sm" /><span className="mt-1 block font-normal text-cyan-700">{batch.pan111SourcePending ? 'Source quantity will be reconciled when the pending lot is linked.' : `Available in source: ${(source?.currentQuantity || 0).toFixed(2)} kg`}</span></label>
                 <div className="grid grid-cols-3 gap-2 text-center text-xs"><div className="rounded-lg bg-white p-2">Cream<strong className="mt-1 block text-sm">{(jpPrepForm.pan111InputKg * 50).toFixed(0)} g</strong></div><div className="rounded-lg bg-white p-2">Black pepper<strong className="mt-1 block text-sm">{(jpPrepForm.pan111InputKg * 1.2).toFixed(1)} g</strong></div><div className="rounded-lg bg-white p-2">Salt<strong className="mt-1 block text-sm">{(jpPrepForm.pan111InputKg * (200 / 15)).toFixed(1)} g</strong></div></div>
               </div>
               <div className="mt-2 text-[11px] text-cyan-800">Automatically scaled from 15 kg PAN111 + 750 g cream + 18 g black pepper + 200 g salt.</div>
@@ -1789,8 +1900,8 @@ export default function CrumbingTab({ crumbingBatches, setCrumbingBatches, selec
             </div>
 
             <div className="flex flex-wrap items-end justify-between gap-3">
-              <label className="min-w-64 flex-1 text-xs font-medium text-slate-600">Prepared by<input type="text" value={jpPrepForm.preparedBy} onChange={(event) => saveJpPrepDraft(batch, { ...jpPrepForm, preparedBy: event.target.value })} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" /></label>
-              <button type="button" onClick={() => handleCompleteJpPrepping(batch)} className="rounded-lg bg-lime-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-lime-800">Complete prepping → cheese filling</button>
+              <label className="min-w-64 flex-1 text-xs font-medium text-slate-600">Prepared by<input type="text" value={jpPrepForm.preparedBy} onChange={async (event) => { try { await saveJpPrepDraft(batch, { ...jpPrepForm, preparedBy: event.target.value }); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" /></label>
+              <button type="button" onClick={async () => { try { await handleCompleteJpPrepping(batch); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="rounded-lg bg-lime-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-lime-800">Complete prepping → cheese filling</button>
             </div>
           </div>
         )}
@@ -1814,19 +1925,19 @@ export default function CrumbingTab({ crumbingBatches, setCrumbingBatches, selec
               <div className="mt-2 flex flex-wrap items-end gap-2">
                 <label className="min-w-56 flex-1 text-xs font-medium text-cyan-900">Additional PAN111 (kg)<input type="number" min="0" step="0.01" value={additionalCreamCheesePan111Kg || ''} onChange={(event) => setAdditionalCreamCheesePan111Kg(Number(event.target.value) || 0)} className="mt-1 w-full rounded-lg border border-cyan-200 bg-white px-3 py-2 text-sm" /></label>
                 <div className="flex-1 text-xs text-cyan-900">Adds: cream {(additionalCreamCheesePan111Kg * 50).toFixed(0)} g · pepper {(additionalCreamCheesePan111Kg * 1.2).toFixed(1)} g · salt {(additionalCreamCheesePan111Kg * (200 / 15)).toFixed(1)} g</div>
-                <button type="button" onClick={() => handleAddJpCreamCheeseMake(batch)} className="rounded-lg bg-cyan-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-cyan-800">Record more cream cheese</button>
+                <button type="button" onClick={async () => { try { await handleAddJpCreamCheeseMake(batch); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="rounded-lg bg-cyan-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-cyan-800">Record more cream cheese</button>
               </div>
             </div>
             <div className="mt-3 grid gap-3 sm:grid-cols-3">
-              <label className="text-xs font-medium text-slate-600">Damaged during filling<input type="number" min="0" step="1" value={jpFillingForm.damagedPieces || ''} onChange={(event) => updateJpFillingDraft(batch, { damagedPieces: Number(event.target.value) || 0 })} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" /></label>
-              <label className="text-xs font-medium text-slate-600">Filled trays<input type="number" min="0" step="1" value={jpFillingForm.traysFilled || ''} onChange={(event) => updateJpFillingDraft(batch, { traysFilled: Number(event.target.value) || 0 })} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" /></label>
-              <label className="text-xs font-medium text-slate-600">Filled by<input type="text" value={jpFillingForm.filledBy} onChange={(event) => updateJpFillingDraft(batch, { filledBy: event.target.value })} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" /></label>
+              <label className="text-xs font-medium text-slate-600">Damaged during filling<input type="number" min="0" step="1" value={jpFillingForm.damagedPieces || ''} onChange={async (event) => { try { await updateJpFillingDraft(batch, { damagedPieces: Number(event.target.value) || 0 }); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" /></label>
+              <label className="text-xs font-medium text-slate-600">Filled trays<input type="number" min="0" step="1" value={jpFillingForm.traysFilled || ''} onChange={async (event) => { try { await updateJpFillingDraft(batch, { traysFilled: Number(event.target.value) || 0 }); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" /></label>
+              <label className="text-xs font-medium text-slate-600">Filled by<input type="text" value={jpFillingForm.filledBy} onChange={async (event) => { try { await updateJpFillingDraft(batch, { filledBy: event.target.value }); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" /></label>
             </div>
             <div className="mt-3 grid gap-3 rounded-lg border border-violet-200 bg-violet-50 p-3 sm:grid-cols-2">
-              <label className="text-xs font-medium text-violet-900">Cream cheese left after filling (kg)<input type="number" inputMode="decimal" min="0" step="0.01" value={jpFillingForm.creamCheeseBalanceRecorded ? jpFillingForm.creamCheeseLeftoverKg : ''} onChange={(event) => updateJpFillingDraft(batch, { creamCheeseLeftoverKg: Number(event.target.value) || 0, creamCheeseBalanceRecorded: event.target.value !== '' })} className="mt-1 w-full rounded-lg border border-violet-200 bg-white px-3 py-2 text-sm" /><span className="mt-1 block font-normal">{jpFillingForm.creamCheeseBalanceRecorded ? `Used automatically: ${Math.max(0, creamCheeseAvailableKg - jpFillingForm.creamCheeseLeftoverKg).toFixed(2)} kg` : 'Balance not recorded — enter 0 explicitly if none remains.'}</span></label>
-              <label className="text-xs font-medium text-violet-900">Leftover action<select value={jpFillingForm.creamCheeseDisposition} disabled={jpFillingForm.creamCheeseLeftoverKg <= 0} onChange={(event) => updateJpFillingDraft(batch, { creamCheeseDisposition: event.target.value as typeof jpFillingForm.creamCheeseDisposition })} className="mt-1 w-full rounded-lg border border-violet-200 bg-white px-3 py-2 text-sm disabled:bg-slate-100"><option value="none">No leftover</option><option value="carry_forward">Carry forward to another JP batch</option><option value="discarded">Discard leftover</option></select></label>
+              <label className="text-xs font-medium text-violet-900">Cream cheese left after filling (kg)<input type="number" inputMode="decimal" min="0" step="0.01" value={jpFillingForm.creamCheeseBalanceRecorded ? jpFillingForm.creamCheeseLeftoverKg : ''} onChange={async (event) => { try { await updateJpFillingDraft(batch, { creamCheeseLeftoverKg: Number(event.target.value) || 0, creamCheeseBalanceRecorded: event.target.value !== '' }); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="mt-1 w-full rounded-lg border border-violet-200 bg-white px-3 py-2 text-sm" /><span className="mt-1 block font-normal">{jpFillingForm.creamCheeseBalanceRecorded ? `Used automatically: ${Math.max(0, creamCheeseAvailableKg - jpFillingForm.creamCheeseLeftoverKg).toFixed(2)} kg` : 'Balance not recorded — enter 0 explicitly if none remains.'}</span></label>
+              <label className="text-xs font-medium text-violet-900">Leftover action<select value={jpFillingForm.creamCheeseDisposition} disabled={jpFillingForm.creamCheeseLeftoverKg <= 0} onChange={async (event) => { try { await updateJpFillingDraft(batch, { creamCheeseDisposition: event.target.value as typeof jpFillingForm.creamCheeseDisposition }); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="mt-1 w-full rounded-lg border border-violet-200 bg-white px-3 py-2 text-sm disabled:bg-slate-100"><option value="none">No leftover</option><option value="carry_forward">Carry forward to another JP batch</option><option value="discarded">Discard leftover</option></select></label>
             </div>
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-cyan-50 p-3 text-sm text-cyan-900"><span>Filled pieces: <strong>{crumbablePieces} − {jpFillingForm.damagedPieces || 0} = {Math.max(0, crumbablePieces - (jpFillingForm.damagedPieces || 0))}</strong></span><button type="button" onClick={() => handleCompleteJpFilling(batch)} className="rounded-lg bg-cyan-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-cyan-800">Complete filling & record first freeze</button></div>
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-cyan-50 p-3 text-sm text-cyan-900"><span>Filled pieces: <strong>{crumbablePieces} − {jpFillingForm.damagedPieces || 0} = {Math.max(0, crumbablePieces - (jpFillingForm.damagedPieces || 0))}</strong></span><button type="button" onClick={async () => { try { await handleCompleteJpFilling(batch); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="rounded-lg bg-cyan-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-cyan-800">Complete filling & record first freeze</button></div>
           </div>
         )}
 
@@ -1843,16 +1954,16 @@ export default function CrumbingTab({ crumbingBatches, setCrumbingBatches, selec
             <div className="text-sm font-bold text-orange-950">Phase 3 · Crumbing</div>
             <div className="mt-1 text-xs text-slate-500">Crumb the {filledPieces} frozen, cream-cheese-filled pieces. Record every ingredient addition as it is taken.</div>
             <div className="mt-3 grid gap-3 md:grid-cols-3">
-              <div className="rounded-lg border border-amber-200 bg-amber-50 p-3"><div className="text-xs font-semibold uppercase text-amber-900">Flavour coat · Predust</div><div className="mt-1 text-sm">1 kg per +1</div><div className="mt-3 flex items-center justify-between"><strong>× {jpCrumbingForm.predustMultiplier}</strong><button type="button" onClick={() => updateJpCrumbingDraft(batch, { predustMultiplier: jpCrumbingForm.predustMultiplier + 1 })} className="rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-bold text-white">+1</button></div><div className="mt-2 text-xs">Total {jpCrumbingForm.predustMultiplier.toFixed(2)} kg</div></div>
-              <div className="rounded-lg border border-blue-200 bg-blue-50 p-3"><div className="text-xs font-semibold uppercase text-blue-900">Batter coat</div><div className="mt-1 text-sm">1 kg batter + 2.5 L water per +1</div><div className="mt-3 flex items-center justify-between"><strong>× {jpCrumbingForm.batterMultiplier}</strong><button type="button" onClick={() => updateJpCrumbingDraft(batch, { batterMultiplier: jpCrumbingForm.batterMultiplier + 1 })} className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-bold text-white">+1</button></div><div className="mt-2 text-xs">{jpCrumbingForm.batterMultiplier.toFixed(2)} kg + {(jpCrumbingForm.batterMultiplier * 2.5).toFixed(2)} L water</div></div>
-              <div className="rounded-lg border border-purple-200 bg-purple-50 p-3"><div className="text-xs font-semibold uppercase text-purple-900">Breading coat · Adajio</div><div className="mt-1 text-sm">1 kg per +1</div><div className="mt-3 flex items-center justify-between"><strong>× {jpCrumbingForm.breadingMultiplier}</strong><button type="button" onClick={() => updateJpCrumbingDraft(batch, { breadingMultiplier: jpCrumbingForm.breadingMultiplier + 1 })} className="rounded-lg bg-purple-600 px-3 py-1.5 text-xs font-bold text-white">+1</button></div><div className="mt-2 text-xs">Total {jpCrumbingForm.breadingMultiplier.toFixed(2)} kg</div></div>
+              <div className="rounded-lg border border-amber-200 bg-amber-50 p-3"><div className="text-xs font-semibold uppercase text-amber-900">Flavour coat · Predust</div><div className="mt-1 text-sm">1 kg per +1</div><div className="mt-3 flex items-center justify-between"><strong>× {jpCrumbingForm.predustMultiplier}</strong><button type="button" onClick={async () => { try { await updateJpCrumbingDraft(batch, { predustMultiplier: jpCrumbingForm.predustMultiplier + 1 }); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-bold text-white">+1</button></div><div className="mt-2 text-xs">Total {jpCrumbingForm.predustMultiplier.toFixed(2)} kg</div></div>
+              <div className="rounded-lg border border-blue-200 bg-blue-50 p-3"><div className="text-xs font-semibold uppercase text-blue-900">Batter coat</div><div className="mt-1 text-sm">1 kg batter + 2.5 L water per +1</div><div className="mt-3 flex items-center justify-between"><strong>× {jpCrumbingForm.batterMultiplier}</strong><button type="button" onClick={async () => { try { await updateJpCrumbingDraft(batch, { batterMultiplier: jpCrumbingForm.batterMultiplier + 1 }); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-bold text-white">+1</button></div><div className="mt-2 text-xs">{jpCrumbingForm.batterMultiplier.toFixed(2)} kg + {(jpCrumbingForm.batterMultiplier * 2.5).toFixed(2)} L water</div></div>
+              <div className="rounded-lg border border-purple-200 bg-purple-50 p-3"><div className="text-xs font-semibold uppercase text-purple-900">Breading coat · Adajio</div><div className="mt-1 text-sm">1 kg per +1</div><div className="mt-3 flex items-center justify-between"><strong>× {jpCrumbingForm.breadingMultiplier}</strong><button type="button" onClick={async () => { try { await updateJpCrumbingDraft(batch, { breadingMultiplier: jpCrumbingForm.breadingMultiplier + 1 }); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="rounded-lg bg-purple-600 px-3 py-1.5 text-xs font-bold text-white">+1</button></div><div className="mt-2 text-xs">Total {jpCrumbingForm.breadingMultiplier.toFixed(2)} kg</div></div>
             </div>
             <div className="mt-3 grid gap-3 sm:grid-cols-3">
-              <label className="text-xs font-medium text-slate-600">Damaged during crumbing<input type="number" min="0" step="1" value={jpCrumbingForm.damagedPieces || ''} onChange={(event) => updateJpCrumbingDraft(batch, { damagedPieces: Number(event.target.value) || 0 })} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" /></label>
-              <label className="text-xs font-medium text-slate-600">Crumbed trays<input type="number" min="0" step="1" value={jpCrumbingForm.traysCrumbed || ''} onChange={(event) => updateJpCrumbingDraft(batch, { traysCrumbed: Number(event.target.value) || 0 })} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" /></label>
-              <label className="text-xs font-medium text-slate-600">Crumbed by<input type="text" value={jpCrumbingForm.crumbedBy} onChange={(event) => updateJpCrumbingDraft(batch, { crumbedBy: event.target.value })} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" /></label>
+              <label className="text-xs font-medium text-slate-600">Damaged during crumbing<input type="number" min="0" step="1" value={jpCrumbingForm.damagedPieces || ''} onChange={async (event) => { try { await updateJpCrumbingDraft(batch, { damagedPieces: Number(event.target.value) || 0 }); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" /></label>
+              <label className="text-xs font-medium text-slate-600">Crumbed trays<input type="number" min="0" step="1" value={jpCrumbingForm.traysCrumbed || ''} onChange={async (event) => { try { await updateJpCrumbingDraft(batch, { traysCrumbed: Number(event.target.value) || 0 }); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" /></label>
+              <label className="text-xs font-medium text-slate-600">Crumbed by<input type="text" value={jpCrumbingForm.crumbedBy} onChange={async (event) => { try { await updateJpCrumbingDraft(batch, { crumbedBy: event.target.value }); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" /></label>
             </div>
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-orange-50 p-3 text-sm text-orange-950"><span>Final tally: <strong>({prep?.goodPieces || 0} × 2) − {filling?.damagedPieces || 0} − {jpCrumbingForm.damagedPieces || 0} = {finalCrumbedPieces} pieces</strong></span><button type="button" onClick={() => handleCompleteJpCrumbing(batch)} className="rounded-lg bg-orange-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-orange-700">Complete crumbing → ready for second freeze</button></div>
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-orange-50 p-3 text-sm text-orange-950"><span>Final tally: <strong>({prep?.goodPieces || 0} × 2) − {filling?.damagedPieces || 0} − {jpCrumbingForm.damagedPieces || 0} = {finalCrumbedPieces} pieces</strong></span><button type="button" onClick={async () => { try { await handleCompleteJpCrumbing(batch); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="rounded-lg bg-orange-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-orange-700">Complete crumbing → ready for second freeze</button></div>
           </div>
         )}
 
@@ -1878,7 +1989,7 @@ export default function CrumbingTab({ crumbingBatches, setCrumbingBatches, selec
             <div className="font-bold text-emerald-800">Crumbing completed · {new Date(batch.productionCompletedAt as string).toLocaleString()}</div>
             <div className="mt-2">{batch.traysCrumbed} trays · Predust {(recipe?.flavourPredustKg || 0).toFixed(2)} kg · batter {(recipe?.batterIyababaKg || 0).toFixed(2)} kg + {(recipe?.batterWaterL || 0).toFixed(2)} L water · Adajio {(recipe?.breadingAdajioKg || 0).toFixed(2)} kg · by {batch.crumbingTeam}</div>
             {batch.balanceWeightKg !== undefined && <div className="mt-2">Halloumi crumbed: {(batch.weightCrumbedKg || 0).toFixed(2)} kg · Wastage: {(batch.wastageKg || 0).toFixed(2)} kg · Balance: {batch.balanceWeightKg.toFixed(2)} kg{batch.balanceWeightKg > 0 && <> → {batch.hcpBalanceDisposition === 'disposed' ? 'Disposed of' : batch.hcpBalanceDisposition === 'chiller' ? 'Stored in chiller — available for sale / future crumbing' : batch.hcpBalanceDisposition || 'Destination not recorded'}</>}</div>}
-            {batch.hcpBalanceDisposition === 'chiller' && (batch.balanceWeightKg || 0) > 0 && !milkLots.find(lot => lot.id === batch.sourceBatchId)?.halloumiPool?.hcpChillerReturns?.[batch.id] && <div className="mt-2 rounded-lg bg-amber-50 p-2 text-xs text-amber-900">Chiller stock return is not yet reflected in the source pool. <button type="button" onClick={() => recordHcpChillerReturn(batch)} className="font-semibold underline">Retry recording chiller return</button></div>}
+            {batch.hcpBalanceDisposition === 'chiller' && (batch.balanceWeightKg || 0) > 0 && !milkLots.find(lot => lot.id === batch.sourceBatchId)?.halloumiPool?.hcpChillerReturns?.[batch.id] && <div className="mt-2 rounded-lg bg-amber-50 p-2 text-xs text-amber-900">Chiller stock return is not yet reflected in the source pool. <button type="button" onClick={async () => { try { await recordHcpChillerReturn(batch); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="font-semibold underline">Retry recording chiller return</button></div>}
             {batch.hcpCompletedBy && <div className="mt-2 text-xs text-slate-500">Completion recorded by {batch.hcpCompletedBy}</div>}
             <div className="mt-2 text-xs text-blue-800">Next: Freeze → Fry → Pack → Hand Over.</div>
           </div>
@@ -1886,9 +1997,9 @@ export default function CrumbingTab({ crumbingBatches, setCrumbingBatches, selec
           <>
             <p className="mt-3 text-sm font-semibold text-orange-900">1. During crumbing — record ingredients as they are taken</p>
             <div className="mt-3 grid gap-3 md:grid-cols-3">
-              <div className="rounded-lg border border-amber-200 bg-amber-50 p-3"><div className="text-xs font-semibold uppercase text-amber-900">Flavour coat · Predust</div><div className="mt-1 text-sm">1 kg per +1</div><div className="mt-3 flex items-center justify-between"><strong>× {hcpCrumbingForm.predustMultiplier}</strong><button type="button" onClick={() => updateHcpCrumbingDraft(batch, { predustMultiplier: hcpCrumbingForm.predustMultiplier + 1 })} className="rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-bold text-white">+1</button></div><div className="mt-2 text-xs">Total {hcpCrumbingForm.predustMultiplier.toFixed(2)} kg</div></div>
-              <div className="rounded-lg border border-blue-200 bg-blue-50 p-3"><div className="text-xs font-semibold uppercase text-blue-900">Batter coat</div><div className="mt-1 text-sm">1 kg batter + 2.5 L water per +1</div><div className="mt-3 flex items-center justify-between"><strong>× {hcpCrumbingForm.batterMultiplier}</strong><button type="button" onClick={() => updateHcpCrumbingDraft(batch, { batterMultiplier: hcpCrumbingForm.batterMultiplier + 1 })} className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-bold text-white">+1</button></div><div className="mt-2 text-xs">{hcpCrumbingForm.batterMultiplier.toFixed(2)} kg + {(hcpCrumbingForm.batterMultiplier * 2.5).toFixed(2)} L water</div></div>
-              <div className="rounded-lg border border-purple-200 bg-purple-50 p-3"><div className="text-xs font-semibold uppercase text-purple-900">Breader coat · Adajio</div><div className="mt-1 text-sm">1 kg per +1</div><div className="mt-3 flex items-center justify-between"><strong>× {hcpCrumbingForm.breadingMultiplier}</strong><button type="button" onClick={() => updateHcpCrumbingDraft(batch, { breadingMultiplier: hcpCrumbingForm.breadingMultiplier + 1 })} className="rounded-lg bg-purple-600 px-3 py-1.5 text-xs font-bold text-white">+1</button></div><div className="mt-2 text-xs">Total {hcpCrumbingForm.breadingMultiplier.toFixed(2)} kg</div></div>
+              <div className="rounded-lg border border-amber-200 bg-amber-50 p-3"><div className="text-xs font-semibold uppercase text-amber-900">Flavour coat · Predust</div><div className="mt-1 text-sm">1 kg per +1</div><div className="mt-3 flex items-center justify-between"><strong>× {hcpCrumbingForm.predustMultiplier}</strong><button type="button" onClick={async () => { try { await updateHcpCrumbingDraft(batch, { predustMultiplier: hcpCrumbingForm.predustMultiplier + 1 }); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-bold text-white">+1</button></div><div className="mt-2 text-xs">Total {hcpCrumbingForm.predustMultiplier.toFixed(2)} kg</div></div>
+              <div className="rounded-lg border border-blue-200 bg-blue-50 p-3"><div className="text-xs font-semibold uppercase text-blue-900">Batter coat</div><div className="mt-1 text-sm">1 kg batter + 2.5 L water per +1</div><div className="mt-3 flex items-center justify-between"><strong>× {hcpCrumbingForm.batterMultiplier}</strong><button type="button" onClick={async () => { try { await updateHcpCrumbingDraft(batch, { batterMultiplier: hcpCrumbingForm.batterMultiplier + 1 }); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-bold text-white">+1</button></div><div className="mt-2 text-xs">{hcpCrumbingForm.batterMultiplier.toFixed(2)} kg + {(hcpCrumbingForm.batterMultiplier * 2.5).toFixed(2)} L water</div></div>
+              <div className="rounded-lg border border-purple-200 bg-purple-50 p-3"><div className="text-xs font-semibold uppercase text-purple-900">Breader coat · Adajio</div><div className="mt-1 text-sm">1 kg per +1</div><div className="mt-3 flex items-center justify-between"><strong>× {hcpCrumbingForm.breadingMultiplier}</strong><button type="button" onClick={async () => { try { await updateHcpCrumbingDraft(batch, { breadingMultiplier: hcpCrumbingForm.breadingMultiplier + 1 }); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="rounded-lg bg-purple-600 px-3 py-1.5 text-xs font-bold text-white">+1</button></div><div className="mt-2 text-xs">Total {hcpCrumbingForm.breadingMultiplier.toFixed(2)} kg</div></div>
             </div>
             <div className="mt-3 rounded-lg border border-orange-200 bg-white p-3">
               <p className="text-sm font-semibold text-orange-900">2. After crumbing — count and record the final trays</p>
@@ -2018,7 +2129,7 @@ export default function CrumbingTab({ crumbingBatches, setCrumbingBatches, selec
                           <button onClick={() => openHcpCrumbingWorkflow(batch)} className="mt-1 rounded border border-orange-200 bg-orange-50 px-2 py-1 text-[11px] font-semibold text-orange-700 hover:bg-orange-100">View crumbing record</button>
                         </div>
                       ) : '—'}
-                      <CrumbingIngredientBalances batch={batch} onSave={record => saveIngredientBalances(batch.id, record)} onOpenProcess={() => { if (batch.type === 'JP') openJpWorkflow(batch); }} />
+                      <CrumbingIngredientBalances batch={batch} onSave={record => saveIngredientBalances(batch.id,record)} onOpenProcess={() => { if (batch.type === 'JP') openJpWorkflow(batch); }} />
                     </td>
                     <td className="px-4 py-3">
                       <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium text-white ${crumbingStatusColors[batch.status]}`}>
@@ -2289,13 +2400,13 @@ export default function CrumbingTab({ crumbingBatches, setCrumbingBatches, selec
         {hcpCompletionBatch ? <div className="space-y-4">
           <p className="text-sm text-slate-700"><strong>{hcpCompletionBatch.batchCode}</strong><br />Enter the tray count now that crumbing is over. Ingredients already recorded remain saved. Freezing is the next, separate step.</p>
           <p className="rounded-lg bg-orange-50 p-3 text-xs text-orange-900">Predust {hcpCrumbingForm.predustMultiplier} kg · batter {hcpCrumbingForm.batterMultiplier} kg + {(hcpCrumbingForm.batterMultiplier * 2.5).toFixed(2)} L water · Adajio {hcpCrumbingForm.breadingMultiplier} kg</p>
-          <label className="block text-sm font-medium text-slate-700">Final crumbed trays<input type="number" min="1" step="1" value={hcpCrumbingForm.traysCrumbed || ''} onChange={event => updateHcpCrumbingDraft(hcpCompletionBatch, { traysCrumbed: Number(event.target.value) || 0 })} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" /></label>
-          <label className="block text-sm font-medium text-slate-700">Leftover Halloumi balance (kg)<input type="number" min="0" step="0.01" value={hcpCrumbingForm.balanceRecorded ? hcpCrumbingForm.balanceWeightKg : ''} placeholder="Enter weighed balance, including 0" onChange={event => updateHcpCrumbingDraft(hcpCompletionBatch, { balanceWeightKg: Number(event.target.value) || 0, balanceRecorded: event.target.value !== '' })} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" /></label>
-          {hcpCrumbingForm.balanceWeightKg > 0 && <label className="block text-sm font-medium text-slate-700">What happened to the balance?<select value={hcpCrumbingForm.balanceDisposition} onChange={event => updateHcpCrumbingDraft(hcpCompletionBatch, { balanceDisposition: event.target.value as HcpBalanceDisposition })} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"><option value="">Select destination</option><option value="HAL111">Went to HAL111</option><option value="disposed">Disposed of</option><option value="chiller">Stored in chiller — available for sale or future crumbing</option></select></label>}
-          <label className="block text-sm font-medium text-slate-700">Wastage during crumbing (kg)<input type="number" min="0" step="0.01" value={hcpCrumbingForm.wastageKg} onChange={event => updateHcpCrumbingDraft(hcpCompletionBatch, { wastageKg: Number(event.target.value) || 0 })} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" /><span className="mt-1 block text-xs font-normal text-slate-500">Do not include leftover balance disposed of here as well.</span></label>
+          <label className="block text-sm font-medium text-slate-700">Final crumbed trays<input type="number" min="1" step="1" value={hcpCrumbingForm.traysCrumbed || ''} onChange={async event => { try { await updateHcpCrumbingDraft(hcpCompletionBatch, { traysCrumbed: Number(event.target.value) || 0 }); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" /></label>
+          <label className="block text-sm font-medium text-slate-700">Leftover Halloumi balance (kg)<input type="number" min="0" step="0.01" value={hcpCrumbingForm.balanceRecorded ? hcpCrumbingForm.balanceWeightKg : ''} placeholder="Enter weighed balance, including 0" onChange={async event => { try { await updateHcpCrumbingDraft(hcpCompletionBatch, { balanceWeightKg: Number(event.target.value) || 0, balanceRecorded: event.target.value !== '' }); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" /></label>
+          {hcpCrumbingForm.balanceWeightKg > 0 && <label className="block text-sm font-medium text-slate-700">What happened to the balance?<select value={hcpCrumbingForm.balanceDisposition} onChange={async event => { try { await updateHcpCrumbingDraft(hcpCompletionBatch, { balanceDisposition: event.target.value as HcpBalanceDisposition }); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"><option value="">Select destination</option><option value="HAL111">Went to HAL111</option><option value="disposed">Disposed of</option><option value="chiller">Stored in chiller — available for sale or future crumbing</option></select></label>}
+          <label className="block text-sm font-medium text-slate-700">Wastage during crumbing (kg)<input type="number" min="0" step="0.01" value={hcpCrumbingForm.wastageKg} onChange={async event => { try { await updateHcpCrumbingDraft(hcpCompletionBatch, { wastageKg: Number(event.target.value) || 0 }); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" /><span className="mt-1 block text-xs font-normal text-slate-500">Do not include leftover balance disposed of here as well.</span></label>
           <p className="rounded-lg bg-slate-50 p-3 text-xs text-slate-700">Halloumi issued: {(hcpCompletionBatch.sourceWeightKg || 0).toFixed(2)} kg − balance: {hcpCrumbingForm.balanceWeightKg.toFixed(2)} kg − wastage: {hcpCrumbingForm.wastageKg.toFixed(2)} kg = Halloumi crumbed: {((hcpCompletionBatch.sourceWeightKg || 0) - hcpCrumbingForm.balanceWeightKg - hcpCrumbingForm.wastageKg).toFixed(2)} kg (before coatings). Only balance stored in the chiller returns to available Halloumi stock. HAL111 and disposed balance stay separate and are not counted as packed HCP.</p>
-          <label className="block text-sm font-medium text-slate-700">Crumbed by<input type="text" value={hcpCrumbingForm.crumbedBy} onChange={event => updateHcpCrumbingDraft(hcpCompletionBatch, { crumbedBy: event.target.value })} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" /></label>
-          <div className="flex flex-wrap gap-2"><button type="button" onClick={() => handleCompleteHcpCrumbing(hcpCompletionBatch)} className="rounded-lg bg-orange-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-orange-700">Save final trays — ready to freeze</button><button type="button" onClick={() => setShowHcpCompletionModal(false)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm">Back to crumbing</button></div>
+          <label className="block text-sm font-medium text-slate-700">Crumbed by<input type="text" value={hcpCrumbingForm.crumbedBy} onChange={async event => { try { await updateHcpCrumbingDraft(hcpCompletionBatch, { crumbedBy: event.target.value }); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" /></label>
+          <div className="flex flex-wrap gap-2"><button type="button" onClick={async () => { try { await handleCompleteHcpCrumbing(hcpCompletionBatch); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="rounded-lg bg-orange-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-orange-700">Save final trays — ready to freeze</button><button type="button" onClick={() => setShowHcpCompletionModal(false)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm">Back to crumbing</button></div>
         </div> : <p className="text-sm text-slate-600">This HCP batch is no longer open for completion. Close this form and review its current record.</p>}
       </Modal>
 

@@ -1,3 +1,4 @@
+import {useRef as useSaveOperationRef} from 'react';
 import { PaneerCountdown } from '../components/PaneerCountdown';
 import { formatCountdownTime as formatTime } from '../lib/paneerCountdown';
 import { PaneerBoardView, usePhonePaneerBoard } from '../components/PaneerBoardView';
@@ -139,6 +140,7 @@ function cipCycleLabel(record: CipRecord) {
 }
 
 export default function ProductionBoard() {
+  const pendingSaveHandlers = useSaveOperationRef(new Set<string>());
   const phoneBoard = usePhonePaneerBoard();
   const {state:traceState}=useTraceability();
   const { 
@@ -374,7 +376,10 @@ export default function ProductionBoard() {
     setShowTemperatureModal(true);
   };
 
-  const handleRecordTemperature = async () => {try {
+  const handleRecordTemperature = async () => {
+    if (pendingSaveHandlers.current.has('handleRecordTemperature')) return;
+    pendingSaveHandlers.current.add('handleRecordTemperature');
+    try {try {
     if (!selectedRound || startingTemperature === null || !selectedVat) {
       showToast('error', 'Please enter the starting temperature');
       return;
@@ -407,16 +412,26 @@ export default function ProductionBoard() {
     setShowTemperatureModal(false);
     setStartingTemperature(null);
     setSelectedVat(null);
-  }catch(error){showToast('error',(error as Error).message);}};
+  }catch(error){showToast('error',(error as Error).message);}
+    } finally { pendingSaveHandlers.current.delete('handleRecordTemperature'); }
+  };
 
-  const handleStartCoagulation = async (roundId: string) => {try {
+  const handleStartCoagulation = async (roundId: string) => {
+    if (pendingSaveHandlers.current.has('handleStartCoagulation')) return;
+    pendingSaveHandlers.current.add('handleStartCoagulation');
+    try {try {
     await recordProductionRoundActivity(roundId, { status: 'coagulation' }, {
       type: 'coagulation', stage: 'Coagulation', details: 'Coagulation started', recordedBy: currentActor, source: 'workflow',
     });
     showToast('success', 'Started coagulation');
-  }catch(error){showToast('error',(error as Error).message);}};
+  }catch(error){showToast('error',(error as Error).message);}
+    } finally { pendingSaveHandlers.current.delete('handleStartCoagulation'); }
+  };
 
-  const handleStartPressing = async (roundId: string) => {try {
+  const handleStartPressing = async (roundId: string) => {
+    if (pendingSaveHandlers.current.has('handleStartPressing')) return;
+    pendingSaveHandlers.current.add('handleStartPressing');
+    try {try {
     const occurredAt = new Date().toISOString();
     await recordProductionRoundActivity(roundId, {
       status: 'pressing',
@@ -425,9 +440,14 @@ export default function ProductionBoard() {
       type: 'pressing', stage: 'Pressing', occurredAt, details: '30 min timer started', recordedBy: currentActor, source: 'workflow',
     });
     showToast('success', 'Started pressing (30 min)');
-  }catch(error){showToast('error',(error as Error).message);}};
+  }catch(error){showToast('error',(error as Error).message);}
+    } finally { pendingSaveHandlers.current.delete('handleStartPressing'); }
+  };
 
-  const handleStartCooling = async (roundId: string, location: 'tank' | 'chiller') => {try {
+  const handleStartCooling = async (roundId: string, location: 'tank' | 'chiller') => {
+    if (pendingSaveHandlers.current.has('handleStartCooling')) return;
+    pendingSaveHandlers.current.add('handleStartCooling');
+    try {try {
     const occurredAt = new Date().toISOString();
     await recordProductionRoundActivity(roundId, {
       coolingLocation: location,
@@ -442,9 +462,14 @@ export default function ProductionBoard() {
       source: 'workflow',
     });
     showToast('success', `Started cooling in ${location === 'tank' ? 'Cooling Tank (90min)' : 'Chiller (120min)'}`);
-  }catch(error){showToast('error',(error as Error).message);}};
+  }catch(error){showToast('error',(error as Error).message);}
+    } finally { pendingSaveHandlers.current.delete('handleStartCooling'); }
+  };
 
-  const handleStartResting = async (roundId: string) => {try {
+  const handleStartResting = async (roundId: string) => {
+    if (pendingSaveHandlers.current.has('handleStartResting')) return;
+    pendingSaveHandlers.current.add('handleStartResting');
+    try {try {
     const occurredAt = new Date().toISOString();
     await recordProductionRoundActivity(roundId, {
       status: 'resting',
@@ -453,19 +478,26 @@ export default function ProductionBoard() {
       type: 'resting', stage: 'Resting', occurredAt, details: '90 min timer started', recordedBy: currentActor, source: 'workflow',
     });
     showToast('success', 'Started resting (90min)');
-  }catch(error){showToast('error',(error as Error).message);}};
+  }catch(error){showToast('error',(error as Error).message);}
+    } finally { pendingSaveHandlers.current.delete('handleStartResting'); }
+  };
 
   const [cutTraceForm,setCutTraceForm]=useState(emptyRoundTrace().cutting);
   const [cutCheckWarning,setCutCheckWarning]=useState(false),[cutPendingAcknowledged,setCutPendingAcknowledged]=useState(false);
   const [cutSaving,setCutSaving]=useState(false);
   const cutSaveInFlight=useRef(false);
 
-  const handleReadyForCutting = async (roundId: string) => {try {
+  const handleReadyForCutting = async (roundId: string) => {
+    if (pendingSaveHandlers.current.has('handleReadyForCutting')) return;
+    pendingSaveHandlers.current.add('handleReadyForCutting');
+    try {try {
     await recordProductionRoundActivity(roundId, { status: 'ready_cutting' }, {
       type: 'ready_cutting', stage: 'Ready for Cutting', details: 'Paneer confirmed ready to cut', recordedBy: currentActor, source: 'workflow',
     });
     showToast('success', 'Ready for cutting');
-  }catch(error){showToast('error',(error as Error).message);}};
+  }catch(error){showToast('error',(error as Error).message);}
+    } finally { pendingSaveHandlers.current.delete('handleReadyForCutting'); }
+  };
 
   const openCutModal = (roundId: string) => {
     const round = productionRounds.find(item => item.id === roundId);
@@ -491,6 +523,10 @@ export default function ProductionBoard() {
   };
 
   const handleCut = async (roundId: string) => {
+    if (pendingSaveHandlers.current.has('handleCut')) return;
+    pendingSaveHandlers.current.add('handleCut');
+    try {
+    try {
     if(cutSaveInFlight.current)return;
     const round = productionRounds.find(r => r.id === roundId);
     if (!round) return;
@@ -602,9 +638,16 @@ export default function ProductionBoard() {
       cutSaveInFlight.current=false;
       setCutSaving(false);
     }
+
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
+
+    } finally { pendingSaveHandlers.current.delete('handleCut'); }
   };
 
-  const handleRecordSppWeight = async (roundId: string) => {try {
+  const handleRecordSppWeight = async (roundId: string) => {
+    if (pendingSaveHandlers.current.has('handleRecordSppWeight')) return;
+    pendingSaveHandlers.current.add('handleRecordSppWeight');
+    try {try {
     const round = productionRounds.find(item => item.id === roundId);
     if (!round) return;
     const totalWeight = (round.blockWeights || []).reduce((sum, weight) => sum + weight, 0);
@@ -637,7 +680,9 @@ export default function ProductionBoard() {
     }, paneerFormAttempts.current[roundId]);
     setShowSppModal(false);
     showToast('success', `Recorded ${sppForm.recordedWeight.toFixed(2)} kg for SPP`);
-  }catch(error){showToast('error',(error as Error).message);}};
+  }catch(error){showToast('error',(error as Error).message);}
+    } finally { pendingSaveHandlers.current.delete('handleRecordSppWeight'); }
+  };
 
   const openSpoilageModal = (roundId: string) => {
     const round = productionRounds.find(item => item.id === roundId);
@@ -653,7 +698,10 @@ export default function ProductionBoard() {
     setShowSpoilageModal(true);
   };
 
-  const handleReportSpoilage = async (roundId: string) => {try {
+  const handleReportSpoilage = async (roundId: string) => {
+    if (pendingSaveHandlers.current.has('handleReportSpoilage')) return;
+    pendingSaveHandlers.current.add('handleReportSpoilage');
+    try {try {
     const round = productionRounds.find(item => item.id === roundId);
     if (!round || round.locked || ['cancelled', 'handed_over', 'spoiled', 'spoilage_pending'].includes(round.status)) return;
     if (spoilageForm.quantity <= 0 || !spoilageForm.reason.trim() || !spoilageForm.reportedBy.trim()) {
@@ -683,15 +731,20 @@ export default function ProductionBoard() {
     setShowSpoilageModal(false);
     setSpoilageForm({ quantity: 0, unit: 'kg', reason: '', notes: '', reportedBy: '' });
     showToast('success', `${roundDisplayCode(round)} spoilage reported for owner approval`);
-  }catch(error){showToast('error',(error as Error).message);}};
+  }catch(error){showToast('error',(error as Error).message);}
+    } finally { pendingSaveHandlers.current.delete('handleReportSpoilage'); }
+  };
 
-  const handleApproveSpoilage = async (roundId: string) => {try {
+  const handleApproveSpoilage = async (roundId: string) => {
+    if (pendingSaveHandlers.current.has('handleApproveSpoilage')) return;
+    pendingSaveHandlers.current.add('handleApproveSpoilage');
+    try {try {
     if (!isOwner) return;
     const round = productionRounds.find(item => item.id === roundId);
     const quantity = round?.spoilageRequestedQuantity || 0;
     if (!round || round.spoilageApprovalStatus !== 'pending' || quantity <= 0) return;
     const approvedAt = new Date().toISOString();
-    addWasteEvent({
+    await addWasteEvent({
       date: approvedAt.slice(0, 10),
       product: `${round.type} round spoilage`,
       quantity,
@@ -714,9 +767,14 @@ export default function ProductionBoard() {
       recordedBy: currentActor, source: 'approval',
     });
     showToast('success', `${roundDisplayCode(round)} spoilage approved and recorded in Waste & Yield`);
-  }catch(error){showToast('error',(error as Error).message);}};
+  }catch(error){showToast('error',(error as Error).message);}
+    } finally { pendingSaveHandlers.current.delete('handleApproveSpoilage'); }
+  };
 
-  const handleRejectSpoilage = async (roundId: string) => {try {
+  const handleRejectSpoilage = async (roundId: string) => {
+    if (pendingSaveHandlers.current.has('handleRejectSpoilage')) return;
+    pendingSaveHandlers.current.add('handleRejectSpoilage');
+    try {try {
     if (!isOwner) return;
     const round = productionRounds.find(item => item.id === roundId);
     if (!round || round.spoilageApprovalStatus !== 'pending') return;
@@ -733,23 +791,39 @@ export default function ProductionBoard() {
       recordedBy: currentActor, source: 'approval',
     });
     showToast('success', `${roundDisplayCode(round)} spoilage rejected; round returned to its previous stage`);
-  }catch(error){showToast('error',(error as Error).message);}};
+  }catch(error){showToast('error',(error as Error).message);}
+    } finally { pendingSaveHandlers.current.delete('handleRejectSpoilage'); }
+  };
 
-  const handleFreeze = async (roundId: string) => {try {
+  const handleFreeze = async (roundId: string) => {
+    if (pendingSaveHandlers.current.has('handleFreeze')) return;
+    pendingSaveHandlers.current.add('handleFreeze');
+    try {try {
     await recordProductionRoundActivity(roundId, { status: 'frozen' }, {
       type: 'frozen', stage: 'Frozen', details: 'Moved to freezer', recordedBy: currentActor, source: 'workflow',
     });
     showToast('success', 'Moved to freezer');
-  }catch(error){showToast('error',(error as Error).message);}};
+  }catch(error){showToast('error',(error as Error).message);}
+    } finally { pendingSaveHandlers.current.delete('handleFreeze'); }
+  };
 
-  const handleStoreInChiller = async (roundId: string) => {try {
+  const handleStoreInChiller = async (roundId: string) => {
+    if (pendingSaveHandlers.current.has('handleStoreInChiller')) return;
+    pendingSaveHandlers.current.add('handleStoreInChiller');
+    try {try {
     await recordProductionRoundActivity(roundId, { status: 'chiller_storage' }, {
       type: 'chiller_storage', stage: 'Chiller Storage', details: 'Restaurant blocks stored fresh in the chiller', recordedBy: currentActor, source: 'workflow',
     });
     showToast('success', 'Restaurant blocks stored in chiller');
-  }catch(error){showToast('error',(error as Error).message);}};
+  }catch(error){showToast('error',(error as Error).message);}
+    } finally { pendingSaveHandlers.current.delete('handleStoreInChiller'); }
+  };
 
   const handlePack = async (roundId: string) => {
+    if (pendingSaveHandlers.current.has('handlePack')) return;
+    pendingSaveHandlers.current.add('handlePack');
+    try {
+    try {
     if (packingInFlight.current) return;
     const round = productionRounds.find(r => r.id === roundId);
     if (!round) return;
@@ -836,6 +910,10 @@ export default function ProductionBoard() {
       packingInFlight.current = false;
       setIsSavingPacking(false);
     }
+
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
+
+    } finally { pendingSaveHandlers.current.delete('handlePack'); }
   };
 
   const openPackingCorrection = (round: ProductionRound, packIndex: number) => {
@@ -857,14 +935,17 @@ export default function ProductionBoard() {
     setShowPackModal(true);
   };
 
-  const handleApprovePan111 = async (roundId: string) => {try {
+  const handleApprovePan111 = async (roundId: string) => {
+    if (pendingSaveHandlers.current.has('handleApprovePan111')) return;
+    pendingSaveHandlers.current.add('handleApprovePan111');
+    try {try {
     const round = productionRounds.find(item => item.id === roundId);
     const weight = round?.pan111RequestedWeight || 0;
     if (!round || round.pan111ApprovalStatus !== 'pending' || weight <= 0) return;
     const now = new Date();
     const useByDate = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
     const packedSkus = [...(round.packedSkus || []), { ...labelsForPacking(round,'PAN111',milkLots.find(l=>l.id===round.milkLotId),traceState),sku: 'PAN111', cases: 0, loose: 0, weightKg: weight, reason: round.pan111ApprovalReason, recordedAt: now.toISOString(),recordedBy: currentActor }];
-    addIntermediateLot({
+    await addIntermediateLot({
       lotCode: `PAN111-${round.milkLotCode}-S${round.shiftNumber}-R${round.roundNumber}`,
       productId: 'pan111', productName: 'PAN111 (Round Recovered)', productClass: 'intermediate',
       sourceBatchId: round.id, sourceBatchCode: `${round.milkLotCode}/S${round.shiftNumber}/R${round.roundNumber}/${round.type}`,
@@ -881,9 +962,14 @@ export default function ProductionBoard() {
       details: `${weight.toFixed(2)} kg approved for priority use`, recordedBy: currentActor, source: 'approval',
     });
     showToast('success', `PAN111 approved: ${weight.toFixed(2)} kg is now available for priority use`);
-  }catch(error){showToast('error',(error as Error).message);}};
+  }catch(error){showToast('error',(error as Error).message);}
+    } finally { pendingSaveHandlers.current.delete('handleApprovePan111'); }
+  };
 
-  const handleRejectPan111 = async (roundId: string) => {try {
+  const handleRejectPan111 = async (roundId: string) => {
+    if (pendingSaveHandlers.current.has('handleRejectPan111')) return;
+    pendingSaveHandlers.current.add('handleRejectPan111');
+    try {try {
     const round = productionRounds.find(item => item.id === roundId);
     if (!round || round.pan111ApprovalStatus !== 'pending') return;
     const rejectedAt = new Date().toISOString();
@@ -896,9 +982,14 @@ export default function ProductionBoard() {
       details: 'Balance returned to normal Paneer packing or SPP routing', recordedBy: currentActor, source: 'approval',
     });
     showToast('success', 'PAN111 request rejected. The balance is available for normal paneer packing or SPP routing.');
-  }catch(error){showToast('error',(error as Error).message);}};
+  }catch(error){showToast('error',(error as Error).message);}
+    } finally { pendingSaveHandlers.current.delete('handleRejectPan111'); }
+  };
 
-  const handleRecordCream = async () => {try {
+  const handleRecordCream = async () => {
+    if (pendingSaveHandlers.current.has('handleRecordCream')) return;
+    pendingSaveHandlers.current.add('handleRecordCream');
+    try {try {
     if (!selectedRound) return;
 
     if (creamEditRoundId && !canEditCream) {
@@ -945,13 +1036,13 @@ export default function ProductionBoard() {
     const existingCreamLot = intermediateLots.find((lot) => lot.sourceBatchId === round.id && lot.productId === 'cream');
     if (existingCreamLot) {
       const newCurrentQuantity = roundToTwo(Math.max(0, existingCreamLot.currentQuantity + weightDelta));
-      updateIntermediateLot(existingCreamLot.id, {
+      await updateIntermediateLot(existingCreamLot.id, {
         producedQuantity: totalWeight,
         currentQuantity: newCurrentQuantity,
         status: newCurrentQuantity > 0 ? 'available' : 'consumed',
       });
     } else {
-      addIntermediateLot({
+      await addIntermediateLot({
         lotCode: `CREAM-${round.milkLotCode}-S${round.shiftNumber}-R${round.roundNumber}`,
         productId: 'cream',
         productName: 'Recovered Cream (from C/S)',
@@ -974,9 +1065,15 @@ export default function ProductionBoard() {
     setShowCreamModal(false);
     setCreamEditRoundId(null);
     setCreamForm({ numberOfBuckets: 0, bucketWeights: [], recordedBy: '' });
-  }catch(error){showToast('error',(error as Error).message);}};
+  }catch(error){showToast('error',(error as Error).message);}
+    } finally { pendingSaveHandlers.current.delete('handleRecordCream'); }
+  };
 
-  const handleCreateShift = () => {
+  const handleCreateShift = async () => {
+    if (pendingSaveHandlers.current.has('handleCreateShift')) return;
+    pendingSaveHandlers.current.add('handleCreateShift');
+    try {
+    try {
     const milkLotId = newShift.milkLotId || selectedMilkLotId;
     if (!milkLotId) {
       showToast('error', 'Select a milk lot before creating a shift');
@@ -999,7 +1096,7 @@ export default function ProductionBoard() {
       return;
     }
 
-    const created = addProductionShift({
+    const created = await addProductionShift({
       milkLotId,
       milkLotCode: milkLot.lotCode,
       shiftNumber: newShift.shiftNumber,
@@ -1015,6 +1112,10 @@ export default function ProductionBoard() {
     showToast('success', `Shift ${newShift.shiftNumber} created`);
     setShowNewShiftModal(false);
     setNewShift({ milkLotId: selectedMilkLotId, shiftNumber: 1, team: '', startedAt: new Date().toISOString().slice(0, 16), teamNotes: '' });
+
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
+
+    } finally { pendingSaveHandlers.current.delete('handleCreateShift'); }
   };
 
   const openNewShiftModal = () => {
@@ -1035,7 +1136,11 @@ export default function ProductionBoard() {
     setShowNewShiftModal(true);
   };
 
-  const handleEndShift = (shiftId: string) => {
+  const handleEndShift = async (shiftId: string) => {
+    if (pendingSaveHandlers.current.has('handleEndShift')) return;
+    pendingSaveHandlers.current.add('handleEndShift');
+    try {
+    try {
     const shift = productionShifts.find(item => item.id === shiftId);
     if (!shift || shift.status !== 'active') return;
 
@@ -1064,7 +1169,7 @@ export default function ProductionBoard() {
       (record.shiftId === shift.id || record.completionShiftId === shift.id)
     );
     if (existingCip) {
-      updateProductionShift(shift.id, { status: 'completed', endedAt: new Date().toISOString() });
+      await updateProductionShift(shift.id, { status: 'completed', endedAt: new Date().toISOString() });
       showToast('success', `Shift ${shift.shiftNumber} ended; daily CIP already recorded`);
       return;
     }
@@ -1083,9 +1188,17 @@ export default function ProductionBoard() {
       notes: '',
     }));
     setShowDailyCipModal(true);
+
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
+
+    } finally { pendingSaveHandlers.current.delete('handleEndShift'); }
   };
 
-  const handleRecordDailyCip = () => {
+  const handleRecordDailyCip = async () => {
+    if (pendingSaveHandlers.current.has('handleRecordDailyCip')) return;
+    pendingSaveHandlers.current.add('handleRecordDailyCip');
+    try {
+    try {
     const shift = productionShifts.find(item => item.id === dailyCipShiftId);
     if (!shift) return;
     const now = new Date().toISOString();
@@ -1102,7 +1215,7 @@ export default function ProductionBoard() {
         return;
       }
 
-      addCipRecord({
+      await addCipRecord({
         frequency: 'daily',
         cycle: 'sh8000',
         status: 'handed_over',
@@ -1125,7 +1238,7 @@ export default function ProductionBoard() {
         handoverToShiftNumber,
         notes: dailyCipForm.notes.trim() || undefined,
       });
-      updateProductionShift(shift.id, { status: 'completed', endedAt: now });
+      await updateProductionShift(shift.id, { status: 'completed', endedAt: now });
       setShowDailyCipModal(false);
       setDailyCipShiftId(null);
       setDailyCipRecordId(null);
@@ -1160,7 +1273,7 @@ export default function ProductionBoard() {
 
     if (dailyCipMode === 'resume' && dailyCipRecordId) {
       const handedOverRecord = cipRecords.find(record => record.id === dailyCipRecordId);
-      updateCipRecord(dailyCipRecordId, {
+      await updateCipRecord(dailyCipRecordId, {
         ...completedFields,
         notes: dailyCipForm.notes.trim() || handedOverRecord?.notes,
         handoverAcceptedAt: now,
@@ -1173,7 +1286,7 @@ export default function ProductionBoard() {
       return;
     }
 
-    addCipRecord({
+    await addCipRecord({
       frequency: 'daily',
       cycle: 'sh8000',
       ...completedFields,
@@ -1188,14 +1301,22 @@ export default function ProductionBoard() {
       circulationMinutes: 45,
       extensionMinutes: dailyCipForm.completedSteps.includes('daily-extra-10-minutes') ? 10 : 0,
     });
-    updateProductionShift(shift.id, { status: 'completed', endedAt: now });
+    await updateProductionShift(shift.id, { status: 'completed', endedAt: now });
     setShowDailyCipModal(false);
     setDailyCipShiftId(null);
     setDailyCipRecordId(null);
     showToast('success', `Daily SH8000 CIP recorded; Shift ${shift.shiftNumber} ended`);
+
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
+
+    } finally { pendingSaveHandlers.current.delete('handleRecordDailyCip'); }
   };
 
-  const handleDeleteShift = (shiftId: string) => {
+  const handleDeleteShift = async (shiftId: string) => {
+    if (pendingSaveHandlers.current.has('handleDeleteShift')) return;
+    pendingSaveHandlers.current.add('handleDeleteShift');
+    try {
+    try {
     if (!canForceStage) return;
     const shift = productionShifts.find(item => item.id === shiftId);
     if (!shift || productionRounds.some(round => round.shiftId === shiftId)) {
@@ -1203,25 +1324,45 @@ export default function ProductionBoard() {
       return;
     }
     if (!window.confirm(`Close unused Shift ${shift.shiftNumber} for milk lot ${shift.milkLotCode}? Its audit record will be retained.`)) return;
-    updateProductionShift(shiftId, { status: 'completed', endedAt: new Date().toISOString() });
+    await updateProductionShift(shiftId, { status: 'completed', endedAt: new Date().toISOString() });
     showToast('success', `Unused Shift ${shift.shiftNumber} closed; its audit record was retained`);
+
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
+
+    } finally { pendingSaveHandlers.current.delete('handleDeleteShift'); }
   };
 
-  const handleDeleteRound = (roundId: string) => {
+  const handleDeleteRound = async (roundId: string) => {
+    if (pendingSaveHandlers.current.has('handleDeleteRound')) return;
+    pendingSaveHandlers.current.add('handleDeleteRound');
+    try {
+    try {
     if (!canForceStage) return;
     const round = productionRounds.find(item => item.id === roundId);
     if (!round || !window.confirm(`Cancel ${roundDisplayCode(round)} as created by mistake? Its audit record will be retained.`)) return;
-    if (cancelProductionRound(roundId, 'Created by mistake before production started')) showToast('success', `${roundDisplayCode(round)} cancelled and retained for audit`);
+    if (await cancelProductionRound(roundId, 'Created by mistake before production started')) showToast('success', `${roundDisplayCode(round)} cancelled and retained for audit`);
     else showToast('error', 'This round cannot be cancelled because it is locked or already closed.');
+
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
+
+    } finally { pendingSaveHandlers.current.delete('handleDeleteRound'); }
   };
 
-  const handleCancelRound = (roundId: string) => {
+  const handleCancelRound = async (roundId: string) => {
+    if (pendingSaveHandlers.current.has('handleCancelRound')) return;
+    pendingSaveHandlers.current.add('handleCancelRound');
+    try {
+    try {
     if (!canForceStage) return;
     const round = productionRounds.find(item => item.id === roundId);
     if (!round || round.locked) return;
     const reason = window.prompt(`Reason for cancelling ${roundDisplayCode(round)}:`, 'Created by mistake');
     if (reason === null) return;
-    if (cancelProductionRound(roundId, reason)) showToast('success', `${roundDisplayCode(round)} cancelled`);
+    if (await cancelProductionRound(roundId, reason)) showToast('success', `${roundDisplayCode(round)} cancelled`);
+
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
+
+    } finally { pendingSaveHandlers.current.delete('handleCancelRound'); }
   };
 
   const openTypeChangeModal = (roundId: string) => {
@@ -1254,6 +1395,10 @@ export default function ProductionBoard() {
   };
 
   const handleTypeChangeRequest = async () => {
+    if (pendingSaveHandlers.current.has('handleTypeChangeRequest')) return;
+    pendingSaveHandlers.current.add('handleTypeChangeRequest');
+    try {
+    try {
     if (!typeChangeRoundId || !typeChangeConfirmed || typeChangeReason.trim().length < 5) {
       showToast('error', 'Confirm the correction and enter a reason of at least 5 characters');
       return;
@@ -1272,9 +1417,17 @@ export default function ProductionBoard() {
       const message = error instanceof Error ? error.message : 'The type-change request could not be submitted';
       showToast('error', message);
     }
+
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
+
+    } finally { pendingSaveHandlers.current.delete('handleTypeChangeRequest'); }
   };
 
   const handleApproveTypeChange = async () => {
+    if (pendingSaveHandlers.current.has('handleApproveTypeChange')) return;
+    pendingSaveHandlers.current.add('handleApproveTypeChange');
+    try {
+    try {
     if (!typeChangeRoundId || !canForceStage || !typeChangeConfirmed) {
       showToast('error', 'Confirm the approval before applying the type change');
       return;
@@ -1293,9 +1446,17 @@ export default function ProductionBoard() {
       const message = error instanceof Error ? error.message : 'The type-change request could not be approved';
       showToast('error', message);
     }
+
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
+
+    } finally { pendingSaveHandlers.current.delete('handleApproveTypeChange'); }
   };
 
   const handleRejectTypeChange = async () => {
+    if (pendingSaveHandlers.current.has('handleRejectTypeChange')) return;
+    pendingSaveHandlers.current.add('handleRejectTypeChange');
+    try {
+    try {
     if (!typeChangeRoundId || !canForceStage || typeChangeReviewReason.trim().length < 5) {
       showToast('error', 'Enter a rejection note of at least 5 characters');
       return;
@@ -1314,6 +1475,10 @@ export default function ProductionBoard() {
       const message = error instanceof Error ? error.message : 'The type-change request could not be rejected';
       showToast('error', message);
     }
+
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
+
+    } finally { pendingSaveHandlers.current.delete('handleRejectTypeChange'); }
   };
 
   const getLatestActiveShift = () => {
@@ -1344,7 +1509,11 @@ export default function ProductionBoard() {
     setShowNewRoundModal(true);
   };
 
-  const handleCreateRound = () => {
+  const handleCreateRound = async () => {
+    if (pendingSaveHandlers.current.has('handleCreateRound')) return;
+    pendingSaveHandlers.current.add('handleCreateRound');
+    try {
+    try {
     if (!newRound.shiftId || newRound.plannedInput <= 0) {
       showToast('error', 'Please select a shift and enter a positive milk quantity');
       return;
@@ -1366,7 +1535,7 @@ export default function ProductionBoard() {
       return;
     }
 
-    void createProductionRound({
+    void await createProductionRound({
       milkLotId: shift.milkLotId,
       milkLotCode: shift.milkLotCode,
       shiftId: shift.id,
@@ -1388,6 +1557,10 @@ export default function ProductionBoard() {
       const message = error instanceof Error ? error.message : 'The server could not create this round';
       showToast('error', `Round creation failed: ${message}`);
     });
+
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
+
+    } finally { pendingSaveHandlers.current.delete('handleCreateRound'); }
   };
 
   const handleShiftChange = (shiftId: string) => {
@@ -1395,7 +1568,10 @@ export default function ProductionBoard() {
     setNewRound({ ...newRound, shiftId, roundNumber: existingRoundsInShift + 1 });
   };
 
-  const handleStageChange = async (roundId: string, nextStatus: string) => {try {
+  const handleStageChange = async (roundId: string, nextStatus: string) => {
+    if (pendingSaveHandlers.current.has('handleStageChange')) return;
+    pendingSaveHandlers.current.add('handleStageChange');
+    try {try {
     if (!canForceStage) return;
     const round = productionRounds.find(item => item.id === roundId);
     if (!round || round.status === nextStatus) return;
@@ -1427,7 +1603,9 @@ export default function ProductionBoard() {
       source: 'override',
     });
     showToast('success', `Stage changed to ${statusLabels[nextStatus] || nextStatus}`);
-  }catch(error){showToast('error',(error as Error).message);}};
+  }catch(error){showToast('error',(error as Error).message);}
+    } finally { pendingSaveHandlers.current.delete('handleStageChange'); }
+  };
 
   const openBlockWeights = (roundId: string) => {
     const round = productionRounds.find(item => item.id === roundId);
@@ -1523,10 +1701,10 @@ export default function ProductionBoard() {
       </div>;
     }
     if (round.status === 'in_production') {
-      return <div className="mt-1 flex flex-wrap gap-1"><button onClick={() => handleStartCoagulation(round.id)} className="rounded bg-violet-500 px-2 py-1 text-xs text-white hover:bg-violet-600">Start Coagulation</button></div>;
+      return <div className="mt-1 flex flex-wrap gap-1"><button onClick={async () => { try { await handleStartCoagulation(round.id); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="rounded bg-violet-500 px-2 py-1 text-xs text-white hover:bg-violet-600">Start Coagulation</button></div>;
     }
     if (round.status === 'coagulation') {
-      return <div className="mt-1 flex flex-wrap gap-1"><button onClick={() => handleStartPressing(round.id)} className="rounded bg-purple-500 px-2 py-1 text-xs text-white hover:bg-purple-600">Start Pressing</button></div>;
+      return <div className="mt-1 flex flex-wrap gap-1"><button onClick={async () => { try { await handleStartPressing(round.id); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="rounded bg-purple-500 px-2 py-1 text-xs text-white hover:bg-purple-600">Start Pressing</button></div>;
     }
     if (round.status === 'pressing') {
       return <PaneerCountdown round={round}>{timer => <div className="mt-1 flex flex-wrap items-center gap-2">
@@ -1534,16 +1712,16 @@ export default function ProductionBoard() {
         <span className="font-mono text-xs font-bold">{formatTime(timer)}</span>
         {timer === 0 && <>
           <span className="text-xs font-bold text-emerald-600">✓ Ready for Cooling</span>
-          <button onClick={() => handleStartCooling(round.id, 'tank')} className="rounded bg-cyan-600 px-2 py-1 text-xs text-white hover:bg-cyan-700">Cooling Tank (90 min)</button>
-          <button onClick={() => handleStartCooling(round.id, 'chiller')} className="rounded bg-blue-600 px-2 py-1 text-xs text-white hover:bg-blue-700">Chiller (120 min)</button>
+          <button onClick={async () => { try { await handleStartCooling(round.id, 'tank'); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="rounded bg-cyan-600 px-2 py-1 text-xs text-white hover:bg-cyan-700">Cooling Tank (90 min)</button>
+          <button onClick={async () => { try { await handleStartCooling(round.id, 'chiller'); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="rounded bg-blue-600 px-2 py-1 text-xs text-white hover:bg-blue-700">Chiller (120 min)</button>
         </>}
       </div>}</PaneerCountdown>;
     }
     if (round.status === 'cooling' && (!round.coolingLocation || !round.coolingStartedAt)) {
       return <div className="mt-1 flex flex-wrap items-center gap-1">
         <span className="text-xs font-semibold text-cyan-700">Choose cooling location:</span>
-        <button onClick={() => handleStartCooling(round.id, 'tank')} className="rounded bg-cyan-600 px-2 py-1 text-xs text-white hover:bg-cyan-700">Cooling Tank (90 min)</button>
-        <button onClick={() => handleStartCooling(round.id, 'chiller')} className="rounded bg-blue-600 px-2 py-1 text-xs text-white hover:bg-blue-700">Chiller (120 min)</button>
+        <button onClick={async () => { try { await handleStartCooling(round.id, 'tank'); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="rounded bg-cyan-600 px-2 py-1 text-xs text-white hover:bg-cyan-700">Cooling Tank (90 min)</button>
+        <button onClick={async () => { try { await handleStartCooling(round.id, 'chiller'); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="rounded bg-blue-600 px-2 py-1 text-xs text-white hover:bg-blue-700">Chiller (120 min)</button>
       </div>;
     }
     if (round.status === 'resting') {
@@ -1552,14 +1730,14 @@ export default function ProductionBoard() {
         <span className="font-mono text-xs font-bold">{formatTime(timer)}</span>
         {timer === 0 && <>
           <span className="text-xs font-bold text-emerald-600">✓ Ready for Cutting</span>
-          <button onClick={() => handleReadyForCutting(round.id)} className="rounded bg-amber-500 px-2 py-1 text-xs text-white hover:bg-amber-600">Start Cutting</button>
+          <button onClick={async () => { try { await handleReadyForCutting(round.id); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="rounded bg-amber-500 px-2 py-1 text-xs text-white hover:bg-amber-600">Start Cutting</button>
         </>}
       </div>}</PaneerCountdown>;
     }
     if (round.status === 'cut' && round.cuttingType !== 'SPP pieces') {
       return <div className="mt-1 flex flex-wrap gap-1">
-        {round.cuttingType === 'Restaurant blocks' && <button onClick={() => handleStoreInChiller(round.id)} className="rounded bg-cyan-600 px-2 py-1 text-xs text-white hover:bg-cyan-700">Store in Chiller</button>}
-        <button onClick={() => handleFreeze(round.id)} className="rounded bg-indigo-500 px-2 py-1 text-xs text-white hover:bg-indigo-600">Freeze</button>
+        {round.cuttingType === 'Restaurant blocks' && <button onClick={async () => { try { await handleStoreInChiller(round.id); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="rounded bg-cyan-600 px-2 py-1 text-xs text-white hover:bg-cyan-700">Store in Chiller</button>}
+        <button onClick={async () => { try { await handleFreeze(round.id); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="rounded bg-indigo-500 px-2 py-1 text-xs text-white hover:bg-indigo-600">Freeze</button>
       </div>;
     }
     return null;
@@ -1582,10 +1760,10 @@ export default function ProductionBoard() {
     if (round.spoilageApprovalStatus === 'pending') {
       const summary = <span className="rounded border border-red-200 bg-red-50 px-2 py-1 text-[10px] font-semibold text-red-700">Spoilage: {round.spoilageRequestedQuantity?.toFixed(2)} {round.spoilageUnit || 'kg'} · {round.spoilageReason || 'Reason not provided'} · {round.spoilageReportedBy || 'Staff'}</span>;
       if (!isOwner) return <div className="flex flex-wrap items-center gap-1">{summary}<span className="rounded border border-amber-200 bg-amber-50 px-2 py-1 text-[10px] font-semibold text-amber-700">Awaiting owner approval</span></div>;
-      return <div className="flex flex-wrap items-center gap-1">{summary}<button onClick={() => handleApproveSpoilage(round.id)} className="rounded bg-emerald-600 px-2 py-1 text-xs font-semibold text-white hover:bg-emerald-700">Approve</button><button onClick={() => handleRejectSpoilage(round.id)} className="rounded bg-slate-600 px-2 py-1 text-xs font-semibold text-white hover:bg-slate-700">Reject</button></div>;
+      return <div className="flex flex-wrap items-center gap-1">{summary}<button onClick={async () => { try { await handleApproveSpoilage(round.id); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="rounded bg-emerald-600 px-2 py-1 text-xs font-semibold text-white hover:bg-emerald-700">Approve</button><button onClick={async () => { try { await handleRejectSpoilage(round.id); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="rounded bg-slate-600 px-2 py-1 text-xs font-semibold text-white hover:bg-slate-700">Reject</button></div>;
     }
     if (round.pan111ApprovalStatus === 'pending') {
-      return canForceStage ? <div className="flex flex-wrap items-center gap-1"><span className="rounded border border-amber-200 bg-amber-50 px-2 py-1 text-[10px] font-semibold text-amber-700">PAN111 {round.pan111RequestedWeight?.toFixed(2)} kg · {round.pan111ApprovalReason}</span><button onClick={() => handleApprovePan111(round.id)} className="rounded bg-emerald-600 px-2 py-1 text-xs font-semibold text-white hover:bg-emerald-700">Approve</button><button onClick={() => handleRejectPan111(round.id)} className="rounded bg-red-600 px-2 py-1 text-xs font-semibold text-white hover:bg-red-700">Reject</button></div> : <span className="rounded border border-amber-200 bg-amber-50 px-2 py-1 text-[10px] font-semibold text-amber-700">Awaiting PAN111 approval</span>;
+      return canForceStage ? <div className="flex flex-wrap items-center gap-1"><span className="rounded border border-amber-200 bg-amber-50 px-2 py-1 text-[10px] font-semibold text-amber-700">PAN111 {round.pan111RequestedWeight?.toFixed(2)} kg · {round.pan111ApprovalReason}</span><button onClick={async () => { try { await handleApprovePan111(round.id); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="rounded bg-emerald-600 px-2 py-1 text-xs font-semibold text-white hover:bg-emerald-700">Approve</button><button onClick={async () => { try { await handleRejectPan111(round.id); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="rounded bg-red-600 px-2 py-1 text-xs font-semibold text-white hover:bg-red-700">Reject</button></div> : <span className="rounded border border-amber-200 bg-amber-50 px-2 py-1 text-[10px] font-semibold text-amber-700">Awaiting PAN111 approval</span>;
     }
     const canReport = !round.locked && !['cancelled', 'handed_over', 'spoiled', 'spoilage_pending'].includes(round.status);
     const reportButton = canReport ? <button onClick={() => openSpoilageModal(round.id)} className="flex w-fit items-center gap-1 rounded border border-red-200 bg-red-50 px-2 py-1 text-xs font-semibold text-red-700 hover:bg-red-100"><AlertTriangle className="h-3 w-3" /> Report Spoilage</button> : null;
@@ -1608,6 +1786,9 @@ export default function ProductionBoard() {
     : [];
 
   const handleExport = async () => {
+    if (pendingSaveHandlers.current.has('handleExport')) return;
+    pendingSaveHandlers.current.add('handleExport');
+    try {
     if (!isOwner) {
       showToast('error', 'Only the owner can export operational records');
       return;
@@ -1630,6 +1811,8 @@ export default function ProductionBoard() {
     } finally {
       setIsExporting(false);
     }
+
+    } finally { pendingSaveHandlers.current.delete('handleExport'); }
   };
 
   return (
@@ -2022,12 +2205,12 @@ export default function ProductionBoard() {
                 <div className="flex flex-wrap items-center gap-2 sm:justify-end">
                   <span className="text-xs text-slate-500">{rounds.length} round{rounds.length !== 1 ? 's' : ''}</span>
                   {canForceStage && !productionRounds.some(round => round.shiftId === shift.id) && (
-                    <button onClick={() => handleDeleteShift(shift.id)} className="flex items-center gap-1 px-2 py-1 rounded text-xs font-medium border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 transition-colors">
+                    <button onClick={async () => { try { await handleDeleteShift(shift.id); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="flex items-center gap-1 px-2 py-1 rounded text-xs font-medium border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 transition-colors">
                       <Trash2 className="w-3 h-3" /> Close unused shift
                     </button>
                   )}
                   {shift.status === 'active' && (
-                    <button onClick={() => handleEndShift(shift.id)} className="flex items-center gap-1 px-2 py-1 bg-slate-100 text-slate-700 rounded text-xs font-medium hover:bg-slate-200 transition-colors">
+                    <button onClick={async () => { try { await handleEndShift(shift.id); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="flex items-center gap-1 px-2 py-1 bg-slate-100 text-slate-700 rounded text-xs font-medium hover:bg-slate-200 transition-colors">
                       <Square className="w-3 h-3" /> End Shift
                     </button>
                   )}
@@ -2075,7 +2258,7 @@ export default function ProductionBoard() {
                           <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wide text-slate-500">Current stage</p>
                           <div className="flex flex-wrap items-center gap-2">
                             {canForceStage && !round.locked ? (
-                              <select value={round.status} onChange={(event) => handleStageChange(round.id, event.target.value)} className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2 py-2 text-sm font-semibold text-slate-700" aria-label={`Current stage for round ${round.roundNumber}`}>
+                              <select value={round.status} onChange={async (event) => { try { await handleStageChange(round.id, event.target.value); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2 py-2 text-sm font-semibold text-slate-700" aria-label={`Current stage for round ${round.roundNumber}`}>
                                 {editableStageOptions.map(stage => <option key={stage} value={stage}>{statusLabels[stage] || stage}</option>)}
                               </select>
                             ) : <span className="min-w-0 rounded-lg border border-slate-200 bg-white px-2 py-2 text-sm font-semibold text-slate-700">{statusLabels[round.status] || round.status}</span>}
@@ -2086,13 +2269,13 @@ export default function ProductionBoard() {
                           {round.status === 'cooling' && round.coolingStartedAt && round.coolingLocation && <PaneerCountdown round={round}>{timer => <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
                             <span className="font-mono font-bold">{formatTime(timer)}</span>
                             <span className="text-slate-500">{round.coolingLocation === 'tank' ? 'Cooling Tank · 90 min' : 'Chiller · 120 min'}</span>
-                            {timer === 0 && <button onClick={() => handleStartResting(round.id)} className="rounded bg-teal-500 px-2 py-1 font-medium text-white">Start Resting</button>}
+                            {timer === 0 && <button onClick={async () => { try { await handleStartResting(round.id); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="rounded bg-teal-500 px-2 py-1 font-medium text-white">Start Resting</button>}
                           </div>}</PaneerCountdown>}
                           {getStageActionButtons(round)}
                         </section>
                         <section className="grid grid-cols-2 gap-2 rounded-lg bg-slate-50 p-2.5">
                           <label className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Milk quantity
-                            <input type="number" min="1" value={(round.actualInput > 0 ? round.actualInput : round.plannedInput) || ''} onChange={(event) => { const quantity = Math.max(1, parseInt(event.target.value) || 1); updateProductionRound(round.id, { plannedInput: quantity, actualInput: quantity }); }} className="mt-1 w-full min-w-0 rounded-lg border border-slate-200 bg-white px-2 py-2 text-sm font-medium text-slate-700" aria-label={`Milk quantity for round ${round.roundNumber}`} />
+                            <input type="number" min="1" value={(round.actualInput > 0 ? round.actualInput : round.plannedInput) || ''} onChange={async (event) => {try { const quantity = Math.max(1, parseInt(event.target.value) || 1); await updateProductionRound(round.id, { plannedInput: quantity, actualInput: quantity }); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); }}} className="mt-1 w-full min-w-0 rounded-lg border border-slate-200 bg-white px-2 py-2 text-sm font-medium text-slate-700" aria-label={`Milk quantity for round ${round.roundNumber}`} />
                           </label>
                           <div><p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Milk temperature</p><p className="mt-1 rounded-lg border border-slate-200 bg-white px-2 py-2 text-sm font-medium text-slate-700">{round.startingTemperature !== undefined ? `${round.startingTemperature}°C` : '—'}</p></div>
                           <div><p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Blocks</p>{round.blockWeights?.length ? <button onClick={() => openBlockWeights(round.id)} className="mt-1 w-full rounded-lg border border-indigo-200 bg-indigo-50 px-2 py-2 text-left text-sm font-semibold text-indigo-700">{blockCount} blocks · review</button> : <p className="mt-1 rounded-lg border border-slate-200 bg-white px-2 py-2 text-sm text-slate-500">{blockCount || '—'}</p>}</div>
@@ -2115,7 +2298,7 @@ export default function ProductionBoard() {
                         <section>
                           <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wide text-slate-500">Cutting</p>
                           <div className="flex flex-wrap items-center gap-2">
-                            {round.cuttingType || round.status === 'ready_cutting' ? <select value={round.cuttingType || ''} onChange={(event) => updateProductionRound(round.id, { cuttingType: event.target.value || undefined })} className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2 py-2 text-sm" aria-label={`Cutting option for round ${round.roundNumber}`}><option value="">Select cut</option><option value="400g cubes">400g cubes</option><option value="200g cubes">200g cubes</option><option value="Restaurant blocks">Restaurant blocks</option><option value="SPP pieces">SPP pieces</option><option value="Clingwrapped / Stored">Clingwrapped / Stored</option></select> : round.status === 'clingwrapped' ? <span className="rounded-lg border border-pink-200 bg-pink-50 px-2 py-1.5 text-xs font-medium text-pink-600">Clingwrapped</span> : <span className="text-sm text-slate-400">Not recorded</span>}
+                            {round.cuttingType || round.status === 'ready_cutting' ? <select value={round.cuttingType || ''} onChange={async (event) => { try { await updateProductionRound(round.id, { cuttingType: event.target.value || undefined }); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2 py-2 text-sm" aria-label={`Cutting option for round ${round.roundNumber}`}><option value="">Select cut</option><option value="400g cubes">400g cubes</option><option value="200g cubes">200g cubes</option><option value="Restaurant blocks">Restaurant blocks</option><option value="SPP pieces">SPP pieces</option><option value="Clingwrapped / Stored">Clingwrapped / Stored</option></select> : round.status === 'clingwrapped' ? <span className="rounded-lg border border-pink-200 bg-pink-50 px-2 py-1.5 text-xs font-medium text-pink-600">Clingwrapped</span> : <span className="text-sm text-slate-400">Not recorded</span>}
                             {round.cutBy && <span className="text-xs text-slate-500">By {round.cutBy}</span>}
                           </div>
                           {getCutActionButtons(round)}
@@ -2139,7 +2322,7 @@ export default function ProductionBoard() {
                           {['cut', 'chiller_storage', 'frozen', 'packed'].includes(round.status) && !round.locked && round.pan111ApprovalStatus !== 'pending' && <button onClick={() => { setSelectedRound(round.id); setEditingPackIndex(null); setPackForm(emptyPackForm); setShowPackModal(true); }} className="mt-2 flex w-full items-center justify-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700"><Package className="h-3.5 w-3.5" />{round.packedSkus?.length ? '+ Add Packing' : 'Pack'}</button>}
                         </section>
 
-                        {!round.locked && <section><p className="mb-1.5 text-[10px] font-bold uppercase tracking-wide text-slate-500">Actions</p><div className="flex flex-wrap gap-2">{getActionButtons(round)}{canForceStage && round.status === 'scheduled' && <button onClick={() => handleDeleteRound(round.id)} className="flex items-center gap-1 rounded border border-red-200 bg-red-50 px-2 py-1.5 text-xs font-semibold text-red-700"><Trash2 className="h-3 w-3" />Cancel</button>}{canForceStage && round.status !== 'scheduled' && <button onClick={() => handleCancelRound(round.id)} className="flex items-center gap-1 rounded border border-red-200 bg-red-50 px-2 py-1.5 text-xs font-semibold text-red-700"><XCircle className="h-3 w-3" />Cancel</button>}</div></section>}
+                        {!round.locked && <section><p className="mb-1.5 text-[10px] font-bold uppercase tracking-wide text-slate-500">Actions</p><div className="flex flex-wrap gap-2">{getActionButtons(round)}{canForceStage && round.status === 'scheduled' && <button onClick={async () => { try { await handleDeleteRound(round.id); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="flex items-center gap-1 rounded border border-red-200 bg-red-50 px-2 py-1.5 text-xs font-semibold text-red-700"><Trash2 className="h-3 w-3" />Cancel</button>}{canForceStage && round.status !== 'scheduled' && <button onClick={async () => { try { await handleCancelRound(round.id); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="flex items-center gap-1 rounded border border-red-200 bg-red-50 px-2 py-1.5 text-xs font-semibold text-red-700"><XCircle className="h-3 w-3" />Cancel</button>}</div></section>}
                       </div>
                     </article>
                     );
@@ -2201,7 +2384,7 @@ export default function ProductionBoard() {
                             )}
                           </td>
                           <td className="px-1 py-1.5 text-slate-600 text-sm">
-                            <input type="number" min="1" value={(round.actualInput > 0 ? round.actualInput : round.plannedInput) || ''} onChange={(e) => { const quantity = Math.max(1, parseInt(e.target.value) || 1); updateProductionRound(round.id, { plannedInput: quantity, actualInput: quantity }); }} className="w-20 px-2 py-1 border border-slate-200 rounded text-sm" aria-label={`Milk quantity for round ${round.roundNumber}`} />
+                            <input type="number" min="1" value={(round.actualInput > 0 ? round.actualInput : round.plannedInput) || ''} onChange={async (e) => {try { const quantity = Math.max(1, parseInt(e.target.value) || 1); await updateProductionRound(round.id, { plannedInput: quantity, actualInput: quantity }); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); }}} className="w-20 px-2 py-1 border border-slate-200 rounded text-sm" aria-label={`Milk quantity for round ${round.roundNumber}`} />
                           </td>
                           <td className="px-1 py-1.5 text-sm">
                             {round.startingTemperature !== undefined ? (
@@ -2218,7 +2401,7 @@ export default function ProductionBoard() {
                           </td>
                           <td className="px-2 py-1.5 text-sm">
                             {canForceStage && !round.locked ? (
-                              <select value={round.status} onChange={(e) => handleStageChange(round.id, e.target.value)} className="w-36 rounded-lg border border-slate-200 bg-white px-2 py-1 text-sm font-semibold text-slate-700" aria-label={`Current stage for round ${round.roundNumber}`}>
+                              <select value={round.status} onChange={async (e) => { try { await handleStageChange(round.id, e.target.value); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="w-36 rounded-lg border border-slate-200 bg-white px-2 py-1 text-sm font-semibold text-slate-700" aria-label={`Current stage for round ${round.roundNumber}`}>
                                 {editableStageOptions.map(stage => <option key={stage} value={stage}>{statusLabels[stage] || stage}</option>)}
                               </select>
                             ) : <div className="inline-flex rounded-lg border border-slate-200 bg-white px-2 py-1 font-semibold text-slate-700">{statusLabels[round.status] || round.status}</div>}
@@ -2227,7 +2410,7 @@ export default function ProductionBoard() {
                               <span className="font-mono font-bold">{formatTime(timer)}</span>
                               <span className="text-slate-500">{round.coolingLocation === 'tank' ? 'Cooling Tank · 90 min' : 'Chiller · 120 min'}</span>
                               {timer === 0 && <span className="font-bold text-emerald-600">✓ Ready for Resting</span>}
-                              {timer === 0 && <button onClick={() => handleStartResting(round.id)} className="rounded bg-teal-500 px-2 py-1 text-white font-medium hover:bg-teal-600">Start Resting</button>}
+                              {timer === 0 && <button onClick={async () => { try { await handleStartResting(round.id); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="rounded bg-teal-500 px-2 py-1 text-white font-medium hover:bg-teal-600">Start Resting</button>}
                             </div>}</PaneerCountdown>}
                             {getStageActionButtons(round)}
                           </td>
@@ -2243,7 +2426,7 @@ export default function ProductionBoard() {
                           </td>
                           <td className="px-2 py-1.5 text-sm">
                             {round.cuttingType || round.status === 'ready_cutting' ? (
-                              <select value={round.cuttingType || ''} onChange={(e) => updateProductionRound(round.id, { cuttingType: e.target.value || undefined })} className="w-32 rounded-lg border border-slate-200 bg-white px-2 py-1 text-sm" aria-label={`Cutting option for round ${round.roundNumber}`}><option value="">Select cut</option><option value="400g cubes">400g cubes</option><option value="200g cubes">200g cubes</option><option value="Restaurant blocks">Restaurant blocks</option><option value="SPP pieces">SPP pieces</option><option value="Clingwrapped / Stored">Clingwrapped / Stored</option></select>
+                              <select value={round.cuttingType || ''} onChange={async (e) => { try { await updateProductionRound(round.id, { cuttingType: e.target.value || undefined }); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="w-32 rounded-lg border border-slate-200 bg-white px-2 py-1 text-sm" aria-label={`Cutting option for round ${round.roundNumber}`}><option value="">Select cut</option><option value="400g cubes">400g cubes</option><option value="200g cubes">200g cubes</option><option value="Restaurant blocks">Restaurant blocks</option><option value="SPP pieces">SPP pieces</option><option value="Clingwrapped / Stored">Clingwrapped / Stored</option></select>
                             ) : round.status === 'clingwrapped' ? (
                               <span className="inline-flex rounded-lg border border-pink-200 bg-pink-50 px-2 py-1 text-xs font-medium text-pink-600">Clingwrapped</span>
                             ) : '—'}
@@ -2279,8 +2462,8 @@ export default function ProductionBoard() {
                             {!round.locked && (
                               <div className="flex gap-1 flex-wrap">
                                 {getActionButtons(round)}
-                                {canForceStage && round.status === 'scheduled' && <button onClick={() => handleDeleteRound(round.id)} className="flex items-center gap-1 rounded border border-red-200 bg-red-50 px-2 py-1 text-[10px] font-semibold text-red-700 hover:bg-red-100"><Trash2 className="h-3 w-3" />Cancel</button>}
-                                {canForceStage && round.status !== 'scheduled' && <button onClick={() => handleCancelRound(round.id)} className="flex items-center gap-1 rounded border border-red-200 bg-red-50 px-2 py-1 text-[10px] font-semibold text-red-700 hover:bg-red-100"><XCircle className="h-3 w-3" />Cancel</button>}
+                                {canForceStage && round.status === 'scheduled' && <button onClick={async () => { try { await handleDeleteRound(round.id); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="flex items-center gap-1 rounded border border-red-200 bg-red-50 px-2 py-1 text-[10px] font-semibold text-red-700 hover:bg-red-100"><Trash2 className="h-3 w-3" />Cancel</button>}
+                                {canForceStage && round.status !== 'scheduled' && <button onClick={async () => { try { await handleCancelRound(round.id); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="flex items-center gap-1 rounded border border-red-200 bg-red-50 px-2 py-1 text-[10px] font-semibold text-red-700 hover:bg-red-100"><XCircle className="h-3 w-3" />Cancel</button>}
                               </div>
                             )}
                           </td>
@@ -2376,7 +2559,7 @@ export default function ProductionBoard() {
               <span>{pendingRequest && canForceStage ? 'I confirm I reviewed the request and the ingredient/stock implications.' : 'I confirm this is a data-entry correction request; production must continue using the current type until approval.'}</span>
             </label>
             <div className="flex gap-2 pt-2">
-              {pendingRequest && canForceStage ? <><button type="button" onClick={() => void handleApproveTypeChange()} disabled={Boolean(typeChangeConflict) || !typeChangeConfirmed} className="flex-1 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-300">Approve request</button><button type="button" onClick={() => void handleRejectTypeChange()} disabled={typeChangeReviewReason.trim().length < 5} className="rounded-lg bg-red-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:bg-slate-300">Reject</button></> : <button type="button" onClick={() => void handleTypeChangeRequest()} disabled={Boolean(pendingRequest) || !typeChangeConfirmed || typeChangeReason.trim().length < 5} className="flex-1 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:bg-slate-300">Submit for approval</button>}
+              {pendingRequest && canForceStage ? <><button type="button" onClick={async () => { try { void await handleApproveTypeChange(); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} disabled={Boolean(typeChangeConflict) || !typeChangeConfirmed} className="flex-1 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-300">Approve request</button><button type="button" onClick={async () => { try { void await handleRejectTypeChange(); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} disabled={typeChangeReviewReason.trim().length < 5} className="rounded-lg bg-red-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:bg-slate-300">Reject</button></> : <button type="button" onClick={async () => { try { void await handleTypeChangeRequest(); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} disabled={Boolean(pendingRequest) || !typeChangeConfirmed || typeChangeReason.trim().length < 5} className="flex-1 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:bg-slate-300">Submit for approval</button>}
               <button type="button" onClick={() => { setShowTypeChangeModal(false); setTypeChangeRoundId(null); }} className="rounded-lg bg-slate-100 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-200">Cancel</button>
             </div>
           </div>;
@@ -2438,7 +2621,7 @@ export default function ProductionBoard() {
           <PaneerCutDetailsForm packetBatchCode={(()=>{const r=productionRounds.find(r=>r.id===selectedRound);return r?retentionPacketBatchCode(r,milkLots.find(l=>l.id===r.milkLotId),traceState):'';})()} value={cuttingStorageDefaults(productionRounds.find(r=>r.id===selectedRound)?.milkLotCode||'',cutTraceForm)} onChange={value=>{setCutTraceForm(value);setCutCheckWarning(false);setCutPendingAcknowledged(false);}} blockKg={cutForm.blockWeights.reduce((sum,w)=>sum+w,0)}/>
           {cutCheckWarning&&<div className="trace-cut-warning" role="alert"><strong>Before saving: these checks are still missing</strong><ul>{cuttingSaveDecision(cutTraceForm,false,'weighing').missing.map(item=><li key={item}>{item}</li>)}</ul><p>Complete them above, or explicitly leave them pending so production can continue. The missing checks and recorder will remain in the audit history.</p><label><input type="checkbox" checked={cutPendingAcknowledged} onChange={e=>setCutPendingAcknowledged(e.target.checked)}/> Leave the listed checks pending</label></div>}
           <div className="flex gap-2 pt-2">
-            <button onClick={() => selectedRound && handleCut(selectedRound)} disabled={cutSaving} className="flex-1 px-4 py-2.5 bg-orange-500 text-white rounded-lg text-sm font-medium hover:bg-orange-600 disabled:opacity-60" aria-busy={cutSaving}>{cutSaving?'Saving cutting…':cutCheckWarning&&cutPendingAcknowledged?'Save with pending checks':'Save cutting'}</button>
+            <button onClick={async () => { try { selectedRound && await handleCut(selectedRound); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} disabled={cutSaving} className="flex-1 px-4 py-2.5 bg-orange-500 text-white rounded-lg text-sm font-medium hover:bg-orange-600 disabled:opacity-60" aria-busy={cutSaving}>{cutSaving?'Saving cutting…':cutCheckWarning&&cutPendingAcknowledged?'Save with pending checks':'Save cutting'}</button>
             <button onClick={() => setShowCutModal(false)} disabled={cutSaving} className="px-4 py-2.5 bg-slate-100 text-slate-700 rounded-lg text-sm font-medium hover:bg-slate-200 disabled:opacity-60">Cancel</button>
           </div>
         </div>
@@ -2520,7 +2703,7 @@ export default function ProductionBoard() {
             <label className="block"><span className="text-xs font-medium text-slate-600 uppercase tracking-wide">Recorded Paneer weight for SPP (kg)</span><input type="number" min="0" step="0.01" value={sppForm.recordedWeight || ''} onChange={(e) => setSppForm({ ...sppForm, recordedWeight: parseFloat(e.target.value) || 0 })} className="mt-1 w-full px-3 py-2 border border-slate-200 rounded-lg text-sm" /></label>
             <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-sm">Balance Paneer: <strong>{balance.toFixed(2)} kg</strong></div>
             {balance > 0.01 && <label className="block"><span className="text-xs font-medium text-slate-600 uppercase tracking-wide">Balance disposition</span><select value={sppForm.balanceDisposition} onChange={(e) => setSppForm({ ...sppForm, balanceDisposition: e.target.value })} className="mt-1 w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white"><option value="">Select what happened to balance</option><option value="400g cubes">Cut in 400g</option><option value="200g cubes">Cut in 200g</option><option value="Restaurant blocks">Restaurant blocks</option><option value="PAN111">Went into PAN111</option></select></label>}
-            <div className="flex gap-2 pt-2"><button onClick={() => selectedRound && handleRecordSppWeight(selectedRound)} className="flex-1 px-4 py-2.5 bg-pink-600 text-white rounded-lg text-sm font-medium">Save SPP record</button><button onClick={() => setShowSppModal(false)} className="px-4 py-2.5 bg-slate-100 text-slate-700 rounded-lg text-sm font-medium">Cancel</button></div>
+            <div className="flex gap-2 pt-2"><button onClick={async () => { try { selectedRound && await handleRecordSppWeight(selectedRound); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="flex-1 px-4 py-2.5 bg-pink-600 text-white rounded-lg text-sm font-medium">Save SPP record</button><button onClick={() => setShowSppModal(false)} className="px-4 py-2.5 bg-slate-100 text-slate-700 rounded-lg text-sm font-medium">Cancel</button></div>
           </div>;
         })()}
       </Modal>
@@ -2539,7 +2722,7 @@ export default function ProductionBoard() {
             <label className="block"><span className="text-xs font-medium uppercase tracking-wide text-slate-600">Reason</span><select value={spoilageForm.reason} onChange={(e) => setSpoilageForm({ ...spoilageForm, reason: e.target.value })} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"><option value="">Select reason</option><option value="Contamination">Contamination</option><option value="Texture defect">Texture defect</option><option value="Temperature failure">Temperature failure</option><option value="Equipment failure">Equipment failure</option><option value="Process error">Process error</option><option value="Other">Other</option></select></label>
             <label className="block"><span className="text-xs font-medium uppercase tracking-wide text-slate-600">Details / remarks</span><textarea value={spoilageForm.notes} onChange={(e) => setSpoilageForm({ ...spoilageForm, notes: e.target.value })} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" rows={2} placeholder="What happened?" /></label>
             <label className="block"><span className="text-xs font-medium uppercase tracking-wide text-slate-600">Reported by</span><input value={spoilageForm.reportedBy} onChange={(e) => setSpoilageForm({ ...spoilageForm, reportedBy: e.target.value })} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" placeholder="Staff name" /></label>
-            <div className="flex gap-2 pt-2"><button onClick={() => handleReportSpoilage(round.id)} className="flex-1 rounded-lg bg-red-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-red-700">Submit for owner approval</button><button onClick={() => setShowSpoilageModal(false)} className="rounded-lg bg-slate-100 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-200">Cancel</button></div>
+            <div className="flex gap-2 pt-2"><button onClick={async () => { try { await handleReportSpoilage(round.id); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="flex-1 rounded-lg bg-red-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-red-700">Submit for owner approval</button><button onClick={() => setShowSpoilageModal(false)} className="rounded-lg bg-slate-100 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-200">Cancel</button></div>
           </div>;
         })()}
       </Modal>
@@ -2645,7 +2828,7 @@ export default function ProductionBoard() {
             );
           })()}
           <div className="flex gap-2 pt-2">
-            <button disabled={isSavingPacking} onClick={() => selectedRound && handlePack(selectedRound)} className="flex-1 px-4 py-2.5 bg-emerald-500 text-white rounded-lg text-sm font-medium hover:bg-emerald-600 disabled:opacity-50">{isSavingPacking ? 'Saving…' : 'Save Packing'}</button>
+            <button disabled={isSavingPacking} onClick={async () => { try { selectedRound && await handlePack(selectedRound); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="flex-1 px-4 py-2.5 bg-emerald-500 text-white rounded-lg text-sm font-medium hover:bg-emerald-600 disabled:opacity-50">{isSavingPacking ? 'Saving…' : 'Save Packing'}</button>
             <button disabled={isSavingPacking} onClick={() => setShowPackModal(false)} className="px-4 py-2.5 bg-slate-100 text-slate-700 rounded-lg text-sm font-medium disabled:opacity-50">Cancel</button>
           </div>
         </div>

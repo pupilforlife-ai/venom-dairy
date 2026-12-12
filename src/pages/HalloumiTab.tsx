@@ -1,3 +1,4 @@
+import {useRef as useSaveOperationRef} from 'react';
 import { useState, useEffect } from 'react';
 import { useApp } from '../store/AppContext';
 import { useToast } from '../components/Toast';
@@ -118,6 +119,7 @@ const stageRecipes: Record<string, { title: string; details: string[] }> = {
 };
 
 export default function HalloumiTab({ selectedMilkLotId, canForceStage }: { selectedMilkLotId: string; canForceStage: boolean }) {
+  const pendingSaveHandlers = useSaveOperationRef(new Set<string>());
   const { productionRounds, productionShifts, milkLots, updateProductionRound, updateMilkLot, addProductionRound, addProductionShift, forceAdvanceRoundStatus } = useApp();
   const { showToast } = useToast();
 
@@ -191,7 +193,11 @@ export default function HalloumiTab({ selectedMilkLotId, canForceStage }: { sele
     team: '',
   });
 
-  const handleCreateShift = () => {
+  const handleCreateShift = async () => {
+    if (pendingSaveHandlers.current.has('handleCreateShift')) return;
+    pendingSaveHandlers.current.add('handleCreateShift');
+    try {
+    try {
     if (!newShift.milkLotId) {
       showToast('error', 'Please select a milk lot');
       return;
@@ -203,7 +209,7 @@ export default function HalloumiTab({ selectedMilkLotId, canForceStage }: { sele
       return;
     }
 
-    const created = addProductionShift({
+    const created = await addProductionShift({
       milkLotId: newShift.milkLotId,
       milkLotCode: milkLot.lotCode,
       shiftNumber: newShift.shiftNumber,
@@ -218,9 +224,17 @@ export default function HalloumiTab({ selectedMilkLotId, canForceStage }: { sele
     showToast('success', `Halloumi Shift ${newShift.shiftNumber} created`);
     setShowNewShiftModal(false);
     setNewShift({ milkLotId: activeMilkLot?.id || '', shiftNumber: 1, team: '', startedAt: new Date().toISOString().slice(0, 16) });
+
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
+
+    } finally { pendingSaveHandlers.current.delete('handleCreateShift'); }
   };
 
-  const handleCreateRound = () => {
+  const handleCreateRound = async () => {
+    if (pendingSaveHandlers.current.has('handleCreateRound')) return;
+    pendingSaveHandlers.current.add('handleCreateRound');
+    try {
+    try {
     if (!newRound.shiftId || newRound.plannedInput <= 0) {
       showToast('error', 'Please select a shift and enter a positive milk quantity');
       return;
@@ -233,7 +247,7 @@ export default function HalloumiTab({ selectedMilkLotId, canForceStage }: { sele
       return;
     }
 
-    addProductionRound({
+    await addProductionRound({
       milkLotId: shift.milkLotId,
       milkLotCode: shift.milkLotCode,
       shiftId: shift.id,
@@ -253,9 +267,17 @@ export default function HalloumiTab({ selectedMilkLotId, canForceStage }: { sele
     showToast('success', `Halloumi round created: ${getHalloumiBatchCode(shift.milkLotCode)}/S${shift.shiftNumber}/R${newRound.roundNumber}`);
     setShowNewRoundModal(false);
     setNewRound({ shiftId: '', roundNumber: 1, plannedInput: 240, team: '' });
+
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
+
+    } finally { pendingSaveHandlers.current.delete('handleCreateRound'); }
   };
 
-  const handleStatusChange = (roundId: string, newStatus: HalloumiStatus) => {
+  const handleStatusChange = async (roundId: string, newStatus: HalloumiStatus) => {
+    if (pendingSaveHandlers.current.has('handleStatusChange')) return;
+    pendingSaveHandlers.current.add('handleStatusChange');
+    try {
+    try {
     const updates: any = { status: newStatus };
     
     if (newStatus === 'curd_setting') {
@@ -264,11 +286,19 @@ export default function HalloumiTab({ selectedMilkLotId, canForceStage }: { sele
       updates.curdCuttingStartedAt = new Date().toISOString();
     }
 
-    updateProductionRound(roundId, updates);
+    await updateProductionRound(roundId, updates);
     showToast('success', `Status: ${halloumiStatusLabels[newStatus]}`);
+
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
+
+    } finally { pendingSaveHandlers.current.delete('handleStatusChange'); }
   };
 
-  const handleRecordWeight = () => {
+  const handleRecordWeight = async () => {
+    if (pendingSaveHandlers.current.has('handleRecordWeight')) return;
+    pendingSaveHandlers.current.add('handleRecordWeight');
+    try {
+    try {
     if (!selectedRound || weightInput <= 0) {
       showToast('error', 'Please enter a valid weight');
       return;
@@ -289,11 +319,11 @@ export default function HalloumiTab({ selectedMilkLotId, canForceStage }: { sele
       roundsContributed: [],
     };
 
-    updateProductionRound(selectedRound, {
+    await updateProductionRound(selectedRound, {
       outputWeight: weightInput,
       status: 'weighed',
     });
-    updateMilkLot(milkLot.id, {
+    await updateMilkLot(milkLot.id, {
       halloumiPool: {
         ...existingPool,
         batchId: existingPool.batchId || getHalloumiBatchCode(milkLot.lotCode),
@@ -309,9 +339,17 @@ export default function HalloumiTab({ selectedMilkLotId, canForceStage }: { sele
     showToast('success', `Weight recorded: ${weightInput} kg`);
     setShowWeightModal(false);
     setWeightInput(0);
+
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
+
+    } finally { pendingSaveHandlers.current.delete('handleRecordWeight'); }
   };
 
-  const handleVacuumPack = () => {
+  const handleVacuumPack = async () => {
+    if (pendingSaveHandlers.current.has('handleVacuumPack')) return;
+    pendingSaveHandlers.current.add('handleVacuumPack');
+    try {
+    try {
     if (!selectedRound || vacuumPackInput <= 0) {
       showToast('error', 'Please enter a valid vacuum-packed quantity');
       return;
@@ -332,11 +370,11 @@ export default function HalloumiTab({ selectedMilkLotId, canForceStage }: { sele
     }
     const poolAvailable = Math.max(0, existingPool.availableForCrumbing || 0);
 
-    updateProductionRound(selectedRound, {
+    await updateProductionRound(selectedRound, {
       status: 'vacuum_packed',
       vacuumPackedWeight: alreadyPacked + vacuumPackInput,
     });
-    updateMilkLot(milkLot.id, {
+    await updateMilkLot(milkLot.id, {
       halloumiPool: {
         ...existingPool,
         vacuumPacked: existingPool.vacuumPacked + vacuumPackInput,
@@ -348,9 +386,17 @@ export default function HalloumiTab({ selectedMilkLotId, canForceStage }: { sele
     showToast('success', `${vacuumPackInput.toFixed(2)} kg vacuumed and stored in the Halloumi pool`);
     setShowVacuumPackModal(false);
     setVacuumPackInput(0);
+
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
+
+    } finally { pendingSaveHandlers.current.delete('handleVacuumPack'); }
   };
 
-  const handleRecordSale = () => {
+  const handleRecordSale = async () => {
+    if (pendingSaveHandlers.current.has('handleRecordSale')) return;
+    pendingSaveHandlers.current.add('handleRecordSale');
+    try {
+    try {
     if (saleInput <= 0) {
       showToast('error', 'Enter a valid quantity sold');
       return;
@@ -365,7 +411,7 @@ export default function HalloumiTab({ selectedMilkLotId, canForceStage }: { sele
       showToast('error', `Only ${available.toFixed(2)} kg is available for sale or crumbing`);
       return;
     }
-    updateMilkLot(activeMilkLot.id, {
+    await updateMilkLot(activeMilkLot.id, {
       halloumiPool: {
         ...pool,
         soldWeight: (pool.soldWeight || 0) + saleInput,
@@ -376,6 +422,10 @@ export default function HalloumiTab({ selectedMilkLotId, canForceStage }: { sele
     showToast('success', `${saleInput.toFixed(2)} kg recorded as sold Halloumi`);
     setShowSaleModal(false);
     setSaleInput(0);
+
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
+
+    } finally { pendingSaveHandlers.current.delete('handleRecordSale'); }
   };
 
   const getActionButtons = (round: any) => {
@@ -389,7 +439,7 @@ export default function HalloumiTab({ selectedMilkLotId, canForceStage }: { sele
       buttons.push(
         <button
           key="cacl2"
-          onClick={() => handleStatusChange(round.id, 'cacl2_added')}
+          onClick={async () => { try { await handleStatusChange(round.id, 'cacl2_added'); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }}
           className="px-3 py-1.5 bg-blue-500 text-white rounded text-xs font-medium hover:bg-blue-600"
         >
           <Beaker className="w-3 h-3 inline mr-1" />
@@ -400,7 +450,7 @@ export default function HalloumiTab({ selectedMilkLotId, canForceStage }: { sele
       buttons.push(
         <button
           key="heat"
-          onClick={() => handleStatusChange(round.id, 'heating_34c')}
+          onClick={async () => { try { await handleStatusChange(round.id, 'heating_34c'); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }}
           className="px-3 py-1.5 bg-blue-600 text-white rounded text-xs font-medium hover:bg-blue-700"
         >
           <Thermometer className="w-3 h-3 inline mr-1" />
@@ -411,7 +461,7 @@ export default function HalloumiTab({ selectedMilkLotId, canForceStage }: { sele
       buttons.push(
         <button
           key="rennet"
-          onClick={() => handleStatusChange(round.id, 'rennet_added')}
+          onClick={async () => { try { await handleStatusChange(round.id, 'rennet_added'); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }}
           className="px-3 py-1.5 bg-indigo-500 text-white rounded text-xs font-medium hover:bg-indigo-600"
         >
           <Beaker className="w-3 h-3 inline mr-1" />
@@ -422,7 +472,7 @@ export default function HalloumiTab({ selectedMilkLotId, canForceStage }: { sele
       buttons.push(
         <button
           key="curd_set"
-          onClick={() => handleStatusChange(round.id, 'curd_setting')}
+          onClick={async () => { try { await handleStatusChange(round.id, 'curd_setting'); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }}
           className="px-3 py-1.5 bg-indigo-600 text-white rounded text-xs font-medium hover:bg-indigo-700"
         >
           Start Curd Setting (30 min)
@@ -436,7 +486,7 @@ export default function HalloumiTab({ selectedMilkLotId, canForceStage }: { sele
           <span className="text-xs font-mono font-bold text-indigo-700">{formatTime(timer)}</span>
           {timer === 0 && (
             <button
-              onClick={() => handleStatusChange(round.id, 'curd_cut')}
+              onClick={async () => { try { await handleStatusChange(round.id, 'curd_cut'); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }}
               className="px-3 py-1.5 bg-purple-400 text-white rounded text-xs font-medium hover:bg-purple-500"
             >
               <Scissors className="w-3 h-3 inline mr-1" />
@@ -449,7 +499,7 @@ export default function HalloumiTab({ selectedMilkLotId, canForceStage }: { sele
       buttons.push(
         <button
           key="start_heating"
-          onClick={() => handleStatusChange(round.id, 'heating_42c')}
+          onClick={async () => { try { await handleStatusChange(round.id, 'heating_42c'); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }}
           className="px-3 py-1.5 bg-purple-500 text-white rounded text-xs font-medium hover:bg-purple-600"
         >
           <Thermometer className="w-3 h-3 inline mr-1" />
@@ -464,7 +514,7 @@ export default function HalloumiTab({ selectedMilkLotId, canForceStage }: { sele
           <span className="text-xs font-mono font-bold text-purple-700">{formatTime(timer)}</span>
           {timer === 0 && (
             <button
-              onClick={() => handleStatusChange(round.id, 'presses')}
+              onClick={async () => { try { await handleStatusChange(round.id, 'presses'); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }}
               className="px-3 py-1.5 bg-purple-700 text-white rounded text-xs font-medium hover:bg-purple-800"
             >
               To Presses
@@ -476,7 +526,7 @@ export default function HalloumiTab({ selectedMilkLotId, canForceStage }: { sele
       buttons.push(
         <button
           key="whey"
-          onClick={() => handleStatusChange(round.id, 'whey_heating')}
+          onClick={async () => { try { await handleStatusChange(round.id, 'whey_heating'); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }}
           className="px-3 py-1.5 bg-orange-500 text-white rounded text-xs font-medium hover:bg-orange-600"
         >
           <Thermometer className="w-3 h-3 inline mr-1" />
@@ -487,7 +537,7 @@ export default function HalloumiTab({ selectedMilkLotId, canForceStage }: { sele
       buttons.push(
         <button
           key="boil"
-          onClick={() => handleStatusChange(round.id, 'boiling')}
+          onClick={async () => { try { await handleStatusChange(round.id, 'boiling'); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }}
           className="px-3 py-1.5 bg-orange-600 text-white rounded text-xs font-medium hover:bg-orange-700"
         >
           Start Boiling
@@ -497,7 +547,7 @@ export default function HalloumiTab({ selectedMilkLotId, canForceStage }: { sele
       buttons.push(
         <button
           key="salt"
-          onClick={() => handleStatusChange(round.id, 'salted')}
+          onClick={async () => { try { await handleStatusChange(round.id, 'salted'); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }}
           className="px-3 py-1.5 bg-teal-500 text-white rounded text-xs font-medium hover:bg-teal-600"
         >
           Salt
@@ -507,7 +557,7 @@ export default function HalloumiTab({ selectedMilkLotId, canForceStage }: { sele
       buttons.push(
         <button
           key="chiller"
-          onClick={() => handleStatusChange(round.id, 'chiller_storage')}
+          onClick={async () => { try { await handleStatusChange(round.id, 'chiller_storage'); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }}
           className="px-3 py-1.5 bg-cyan-500 text-white rounded text-xs font-medium hover:bg-cyan-600"
         >
           Store in Chiller
@@ -545,7 +595,7 @@ export default function HalloumiTab({ selectedMilkLotId, canForceStage }: { sele
       buttons.push(
         <button
           key="handover"
-          onClick={() => handleStatusChange(round.id, 'handed_over')}
+          onClick={async () => { try { await handleStatusChange(round.id, 'handed_over'); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }}
           className="flex items-center gap-1 px-3 py-1.5 bg-emerald-700 text-white rounded text-xs font-medium hover:bg-emerald-800"
         >
           <CheckCircle2 className="w-3 h-3" /> Hand Over

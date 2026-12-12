@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
+import {v4 as uuidv4} from 'uuid';
 import { supabase } from '../lib/supabase';
+import {changedRecords} from '../traceability/server/commit';
+import {applyRecordPatch,type StateRecordPatch} from '../lib/stateRecordPatch';
 
 interface AppStateRow<T> {
   key: string;
@@ -125,6 +128,7 @@ export function useSupabaseState<T>(key: string, initialValue: T) {
   const serverValueRef = useRef<T | undefined>(undefined);
   const serverVersionRef = useRef(0);
   const pendingWritesRef = useRef(0);
+  const unconfirmedSaveRef = useRef<{base:T;next:T;version:number;id:string}|null>(null);
   const deferredRealtimeRowRef = useRef<AppStateRow<T> | null>(null);
   // Some older RPCs return a record without its collection version. The next
   // equal-version event must still be allowed to reconcile that optimistic view.
@@ -155,16 +159,59 @@ export function useSupabaseState<T>(key: string, initialValue: T) {
     setStoredValue(nextValue);
   };
 
-  const queuePersist = (baseValue: T, nextValue: T, localVersion: number) => {
+  const queuePersist = (baseValue: T, nextValue: T, localVersion: number, operationId: string) => {
     const client = supabase;
-    if (!client) return;
+    if (!client) return Promise.resolve();
     pendingWritesRef.current += 1;
 
     writeQueueRef.current = writeQueueRef.current
       .catch(() => undefined)
       .then(async () => {
+        if (Array.isArray(baseValue) && Array.isArray(nextValue)) {
+          const records=changedRecords(baseValue,nextValue);
+          if(!records.length)return;
+          const request={id:operationId,key,records};
+          // One logical operation, including transport retry after a lost reply.
+          // There is no whole-collection fetch/write loop on this path.
+          const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15_000);
+          try{for(let attempt=0;attempt<2;attempt++){
+            const call=client.rpc('commit_app_state_records',{request});
+            const {data,error}=await call.abortSignal(controller.signal);
+            if(error){
+              const definitive=/^[0-9A-Z]{5}$/.test(error.code||'');
+              if(!definitive&&attempt===0)continue;
+              throw Object.assign(new Error(error.message||'The server did not confirm this save.'),{uncertain:!definitive});
+            }
+            const patch=data?.patches?.find((p:StateRecordPatch)=>p.key===key);
+            if(!data?.ok||!patch)throw Object.assign(new Error('Incomplete save confirmation. Keep the form open.'),{uncertain:true});
+            unconfirmedSaveRef.current=null;
+            if(patch.version>=serverVersionRef.current){
+              const contiguous=patch.baseVersion===serverVersionRef.current;
+              const value=applyRecordPatch(serverValueRef.current??baseValue,patch);
+              if(contiguous){
+                if(localWriteVersionRef.current===localVersion)applyServerValue({key,value,version:patch.version});
+                else {serverValueRef.current=value;serverVersionRef.current=patch.version;}
+              }else {
+                // Do not pretend a partial result fills any missed version gap.
+                const {data:full,error:refreshError}=await client.from('app_state').select('key,value,version').eq('key',key).maybeSingle<AppStateRow<T>>();
+                if(!refreshError&&isCompleteAppStateRow(full,key,initialValue)){
+                  if(localWriteVersionRef.current===localVersion)applyServerValue(full);
+                  else {serverValueRef.current=full.value;serverVersionRef.current=full.version;}
+                }else {
+                  // The mutation IS confirmed. Keep its returned records visible,
+                  // then let version/realtime recovery refresh the missed state.
+                  unversionedCommitRef.current=true;serverValueRef.current=value;
+                  if(localWriteVersionRef.current===localVersion){valueRef.current=value;setStoredValue(value);}
+                }
+              }
+            }
+            if(Array.isArray(data.versions))window.dispatchEvent(new CustomEvent('vejoy:server-state-versions',{detail:data.versions}));
+            return;
+          }}finally{clearTimeout(timer);}
+          return;
+        }
         let lastError: unknown;
-        for (let attempt = 0; attempt < 8; attempt += 1) {
+        for (let attempt = 0; attempt < 2; attempt += 1) {
           const { data: remoteRow, error: readError } = await client
             .from('app_state')
             .select('key, value, version')
@@ -222,15 +269,17 @@ export function useSupabaseState<T>(key: string, initialValue: T) {
       })
       .catch(async (error) => {
         console.error(`Error saving ${key} to Supabase:`, error);
+        if(error?.uncertain)unconfirmedSaveRef.current={base:baseValue,next:nextValue,version:localVersion,id:operationId};
         // A rejected write must not leave a false local-only view. Reload the
         // authoritative server copy when this was the most recent edit.
-        if (localWriteVersionRef.current !== localVersion) return;
+        if (localWriteVersionRef.current !== localVersion) throw error;
         const { data } = await client
           .from('app_state')
           .select('key, value, version')
           .eq('key', key)
           .maybeSingle<AppStateRow<T>>();
         if (data) applyServerValue(data, true);
+        throw error;
       })
       .finally(() => {
         pendingWritesRef.current = Math.max(0, pendingWritesRef.current - 1);
@@ -242,6 +291,10 @@ export function useSupabaseState<T>(key: string, initialValue: T) {
           }
         }
       });
+    // Ignored legacy callers do not cause an unhandled rejection; awaited
+    // operational forms still receive the original rejecting Promise.
+    void writeQueueRef.current.catch(() => undefined);
+    return writeQueueRef.current;
   };
 
   useEffect(() => {
@@ -339,6 +392,15 @@ export function useSupabaseState<T>(key: string, initialValue: T) {
       }
     };
     window.addEventListener('vejoy:committed-app-state', committed);
+    const committedPatch = (event:Event) => {
+      const patch=(event as CustomEvent<StateRecordPatch>).detail;
+      if(patch?.key!==key||typeof patch.version!=='number'||patch.version<serverVersionRef.current)return;
+      if(patch.version===serverVersionRef.current&&!unversionedCommitRef.current)return;
+      if(patch.baseVersion!==serverVersionRef.current||pendingWritesRef.current>0){refreshAfterIncompleteEvent(patch.version);return;}
+      try{applyServerValue({key,value:applyRecordPatch(serverValueRef.current??initialValue,patch),version:patch.version});setHasLoaded(true);}
+      catch(error){console.error('Invalid committed record patch',error);refreshAfterIncompleteEvent(patch.version);}
+    };
+    window.addEventListener('vejoy:committed-app-patch',committedPatch);
 
     // Compact responses advertise all committed versions. Recover only a
     // collection this browser missed while offline or during another save.
@@ -378,6 +440,7 @@ export function useSupabaseState<T>(key: string, initialValue: T) {
     return () => {
       cancelled = true;
       window.removeEventListener('vejoy:committed-app-state', committed);
+      window.removeEventListener('vejoy:committed-app-patch',committedPatch);
       window.removeEventListener('vejoy:server-state-versions', refreshVersions);
       void client.removeChannel(channel);
     };
@@ -386,7 +449,14 @@ export function useSupabaseState<T>(key: string, initialValue: T) {
   const setValue = (value: T | ((currentValue: T) => T)) => {
     const baseValue = valueRef.current;
     const nextValue = value instanceof Function ? value(baseValue) : value;
-    if (jsonEqual(baseValue, nextValue)) return;
+    const unknown=unconfirmedSaveRef.current;
+    if(unknown){
+      const recovery=queuePersist(unknown.base,unknown.next,unknown.version,unknown.id).then(()=>{
+        if(!jsonEqual(nextValue,unknown.next))throw Error('The earlier save is now confirmed. Review its recorded entry before submitting another.');
+      });
+      void recovery.catch(()=>undefined);return recovery;
+    }
+    if (jsonEqual(baseValue, nextValue)) return Promise.resolve();
     localWriteVersionRef.current += 1;
     const localVersion = localWriteVersionRef.current;
     valueRef.current = nextValue;
@@ -403,7 +473,7 @@ export function useSupabaseState<T>(key: string, initialValue: T) {
       }
     }
 
-    queuePersist(baseValue, nextValue, localVersion);
+    return queuePersist(baseValue, nextValue, localVersion,uuidv4());
   };
 
   return [storedValue, setValue, hasLoaded, applyCommittedValue] as const;

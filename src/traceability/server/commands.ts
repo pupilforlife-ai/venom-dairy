@@ -102,3 +102,4 @@ export function prepareTraceCommand(d:TraceDocuments,request:TraceCommand,actor:
 }
 
 export {compactCommittedReply} from './response';
+export {traceReadKeysV2,prepareTraceCommit} from './commit';

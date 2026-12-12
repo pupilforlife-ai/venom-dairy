@@ -592,10 +592,10 @@ export default function Distribution() {
         await runTraceCommand('handover',payload,handoverAttempt.current.id);
         handoverAttempt.current=undefined;showToast('success','Paneer handover confirmed by server.');closeModal();return;
       }
-      performHandover();
+      await performHandover();
     }catch(error){showToast('error',(error as Error).message);}finally{handoverSaving.current=false;}
   };
-  const performHandover = () => {
+  const performHandover = async () => {
     const productName = form.productName.trim();
     const batchCode = form.batchCode.trim();
     const finishedGoodsBatchCode = form.finishedGoodsBatchCode.trim();
@@ -686,7 +686,7 @@ export default function Distribution() {
               ? { caseWeightKg: selectedCandidate.caseWeightKg, looseWeightKg: Math.max(0, form.verifiedLooseWeightKg - (selectedCandidate.looseWeightKg || 0)) }
               : {}),
         };
-        addFinishedStock({
+        await addFinishedStock({
           sku: selectedCandidate.sku!,
           productName: selectedCandidate.productName,
           packingRunId,
@@ -710,7 +710,7 @@ export default function Distribution() {
               : {}),
         });
         const newBalance = currentBalance - selectedFinishedExtraWeight;
-        recordProductionRoundActivity(extraRound.id, {
+        await recordProductionRoundActivity(extraRound.id, {
           status: newBalance <= 0 ? 'packed' : extraRound.status,
           packedSkus: [...(extraRound.packedSkus || []), extraEntry],
           remainingBalance: newBalance,
@@ -735,7 +735,7 @@ export default function Distribution() {
       let looseWeightLeftToTransfer = Math.min(form.verifiedLooseWeightKg, selectedCandidate.looseWeightKg || 0);
       let weightLeftToTransfer = Math.min(form.quantity, selectedCandidate.quantity);
 
-      const persistNewLine = (
+      const persistNewLine = async (
         stock: ReconciledFinishedStockLine,
         packingRunId: string,
         quantities: {
@@ -748,7 +748,7 @@ export default function Distribution() {
         },
         status: 'awaiting_handover' | 'handed_over' | 'incorrectly_recorded',
       ) => {
-        addFinishedStock({
+        await addFinishedStock({
           mixedCaseId:stock.mixedCaseId,mixedCaseCount:stock.mixedCaseCount,mixedCaseParts:stock.mixedCaseParts,sourceStockId:stock.id,
           packetBatchCode:stock.packetBatchCode,caseBatchCode:stock.caseBatchCode,traceabilityProductionDate:stock.traceabilityProductionDate,
           sku: stock.sku,
@@ -785,7 +785,7 @@ export default function Distribution() {
           }
         : { productionRemainderReviewId: recordId, finishedGoodsBatchCode: finishedGoodsBatchCode || selectedCandidate.finishedGoodsBatchCode };
       const remainderLocation = remainingStockStatus === 'awaiting_handover' ? form.partialStorageLocation : undefined;
-      const classifyUntouchedLine = (stock: ReconciledFinishedStockLine) => {
+      const classifyUntouchedLine = async (stock: ReconciledFinishedStockLine) => {
         const quantities = {
           cases: stock.cases || 0,
           loosePackets: stock.loosePackets || 0,
@@ -794,11 +794,11 @@ export default function Distribution() {
           ...(stock.looseWeightKg !== undefined ? { looseWeightKg: stock.looseWeightKg } : {}),
           ...(stock.caseWeightKg !== undefined ? { caseWeightKg: stock.caseWeightKg } : {}),
         };
-        if (stock.persisted) updateFinishedStock(stock.id, { ...quantities, status: remainingStockStatus, storageLocation: remainderLocation || stock.storageLocation, ...correctionMetadata });
-        else persistNewLine(stock, stock.packingRunId, quantities, remainingStockStatus);
+        if (stock.persisted) await updateFinishedStock(stock.id, { ...quantities, status: remainingStockStatus, storageLocation: remainderLocation || stock.storageLocation, ...correctionMetadata });
+        else await persistNewLine(stock, stock.packingRunId, quantities, remainingStockStatus);
       };
 
-      stockLines.forEach((stock, index) => {
+      for (const [index, stock] of stockLines.entries()) {
         const reviewedStock = {
           status: 'handed_over',
           storageLocation: form.destination,
@@ -814,7 +814,7 @@ export default function Distribution() {
           const transferredLooseWeightKg = Math.min(stock.looseWeightKg || 0, looseWeightLeftToTransfer);
           casesLeftToTransfer -= transferredCases;
           looseWeightLeftToTransfer -= transferredLooseWeightKg;
-          if (transferredCases <= 0 && transferredLooseWeightKg <= 0.005) { classifyUntouchedLine(stock); return; }
+          if (transferredCases <= 0 && transferredLooseWeightKg <= 0.005) { await classifyUntouchedLine(stock); continue; }
 
           const remainingCases = Math.max(0, (stock.cases || 0) - transferredCases);
           const remainingLooseWeightKg = Math.max(0, (stock.looseWeightKg || 0) - transferredLooseWeightKg);
@@ -834,17 +834,17 @@ export default function Distribution() {
           };
           const hasRemaining = remainingCases > 0 || remainingLooseWeightKg > 0.005;
           if (!hasRemaining) {
-            if (stock.persisted) updateFinishedStock(stock.id, { ...transferredQuantities, ...reviewedStock });
-            else persistNewLine(stock, stock.packingRunId, transferredQuantities, 'handed_over');
-            return;
+            if (stock.persisted) await updateFinishedStock(stock.id, { ...transferredQuantities, ...reviewedStock });
+            else await persistNewLine(stock, stock.packingRunId, transferredQuantities, 'handed_over');
+            continue;
           }
           if (stock.persisted) {
-            updateFinishedStock(stock.id, { ...remainingQuantities, status: remainingStockStatus, storageLocation: remainderLocation || stock.storageLocation, ...correctionMetadata });
+            await updateFinishedStock(stock.id, { ...remainingQuantities, status: remainingStockStatus, storageLocation: remainderLocation || stock.storageLocation, ...correctionMetadata });
           } else {
-            persistNewLine(stock, stock.packingRunId, remainingQuantities, remainingStockStatus);
+            await persistNewLine(stock, stock.packingRunId, remainingQuantities, remainingStockStatus);
           }
-          persistNewLine(stock, `${stock.packingRunId}-handover-${splitToken}-${index}`, transferredQuantities, 'handed_over');
-          return;
+          await persistNewLine(stock, `${stock.packingRunId}-handover-${splitToken}-${index}`, transferredQuantities, 'handed_over');
+          continue;
         }
 
         if (selectedFinishedDefinition?.packMode === 'units') {
@@ -852,39 +852,39 @@ export default function Distribution() {
           const transferredCases=split.transferred.cases,transferredLoose=split.transferred.loosePackets;
           casesLeftToTransfer-=transferredCases;looseLeftToTransfer-=transferredLoose;
           if(transferredCases||transferredLoose)linkedAllocations.push(stockTransferAllocation(stock,transferredCases,transferredLoose));
-          if (transferredCases <= 0 && transferredLoose <= 0) { classifyUntouchedLine(stock); return; }
+          if (transferredCases <= 0 && transferredLoose <= 0) { await classifyUntouchedLine(stock); continue; }
           const transferredQuantities=split.transferred,remainingQuantities=split.remaining,remainingCases=split.remaining.cases,remainingLoose=split.remaining.loosePackets;
           const hasRemaining = remainingCases > 0 || remainingLoose > 0;
 
           if (!hasRemaining) {
-            if (stock.persisted) updateFinishedStock(stock.id, { ...transferredQuantities, ...reviewedStock });
-            else persistNewLine(stock, stock.packingRunId, transferredQuantities, 'handed_over');
-            return;
+            if (stock.persisted) await updateFinishedStock(stock.id, { ...transferredQuantities, ...reviewedStock });
+            else await persistNewLine(stock, stock.packingRunId, transferredQuantities, 'handed_over');
+            continue;
           }
 
           if (stock.persisted) {
-            updateFinishedStock(stock.id, {
+            await updateFinishedStock(stock.id, {
               ...remainingQuantities,
               status: remainingStockStatus,
               storageLocation: remainderLocation || stock.storageLocation,
               ...correctionMetadata,
             });
           } else {
-            persistNewLine(stock, stock.packingRunId, remainingQuantities, remainingStockStatus);
+            await persistNewLine(stock, stock.packingRunId, remainingQuantities, remainingStockStatus);
           }
-          persistNewLine(
+          await persistNewLine(
             stock,
             `${stock.packingRunId}-handover-${splitToken}-${index}`,
             transferredQuantities,
             'handed_over',
           );
-          return;
+          continue;
         }
 
         const lineWeight = getFinishedStockLineWeight(stock, stock.sku);
         const transferredWeight = Math.min(lineWeight, weightLeftToTransfer);
         weightLeftToTransfer -= transferredWeight;
-        if (transferredWeight <= 0.005) { classifyUntouchedLine(stock); return; }
+        if (transferredWeight <= 0.005) { await classifyUntouchedLine(stock); continue; }
         const remainingWeight = Math.max(0, lineWeight - transferredWeight);
         const weightField = selectedFinishedDefinition?.packMode === 'weight_only' || stock.weightKg !== undefined
           ? 'weightKg'
@@ -903,28 +903,28 @@ export default function Distribution() {
         };
 
         if (remainingWeight <= 0.005) {
-          if (stock.persisted) updateFinishedStock(stock.id, { ...transferredQuantities, ...reviewedStock });
-          else persistNewLine(stock, stock.packingRunId, transferredQuantities, 'handed_over');
-          return;
+          if (stock.persisted) await updateFinishedStock(stock.id, { ...transferredQuantities, ...reviewedStock });
+          else await persistNewLine(stock, stock.packingRunId, transferredQuantities, 'handed_over');
+          continue;
         }
 
         if (stock.persisted) {
-          updateFinishedStock(stock.id, {
+          await updateFinishedStock(stock.id, {
             ...remainingQuantities,
             status: remainingStockStatus,
             storageLocation: remainderLocation || stock.storageLocation,
             ...correctionMetadata,
           });
         } else {
-          persistNewLine(stock, stock.packingRunId, remainingQuantities, remainingStockStatus);
+          await persistNewLine(stock, stock.packingRunId, remainingQuantities, remainingStockStatus);
         }
-        persistNewLine(
+        await persistNewLine(
           stock,
           `${stock.packingRunId}-handover-${splitToken}-${index}`,
           transferredQuantities,
           'handed_over',
         );
-      });
+      }
     }
 
     if (selectedCandidate?.sourceType === 'halloumi_pool') {
@@ -935,7 +935,7 @@ export default function Distribution() {
         showToast('error', 'The Halloumi pool changed. Refresh the page and try again');
         return;
       }
-      updateMilkLot(milkLot.id, {
+      await updateMilkLot(milkLot.id, {
         halloumiPool: {
           ...pool,
           handedOverWeight: (pool.handedOverWeight || 0) + form.quantity,
@@ -952,7 +952,7 @@ export default function Distribution() {
     if (selectedCandidate?.sourceType === 'production_round') {
       if (partialTransferRemainder <= (selectedCandidate.unit === 'kg' ? 0.01 : 0)) {
         const occurredAt = new Date().toISOString();
-        recordProductionRoundActivity(selectedCandidate.sourceId, {
+        await recordProductionRoundActivity(selectedCandidate.sourceId, {
           status: 'handed_over',
           locked: true,
           completedAt: occurredAt,
@@ -969,7 +969,7 @@ export default function Distribution() {
 
     if (selectedCandidate?.sourceType === 'crumbing_batch') {
       if (partialTransferRemainder <= (selectedCandidate.unit === 'kg' ? 0.01 : 0)) {
-        setCrumbingBatches(current => current.map(batch => batch.id === selectedCandidate.sourceId
+        await setCrumbingBatches(current => current.map(batch => batch.id === selectedCandidate.sourceId
           ? { ...batch, status: 'handed_over' }
           : batch
         ));

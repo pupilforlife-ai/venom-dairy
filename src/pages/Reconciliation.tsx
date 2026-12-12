@@ -1,3 +1,4 @@
+import {useRef as useSaveOperationRef} from 'react';
 import {useTraceability} from '../traceability/useTraceability';
 import HistoricalLossAmnestyNotice from '../traceability/HistoricalLossAmnestyNotice';
 import {lotLossReviewWaived,roundLossReviewWaived} from '../traceability/lossAmnesty';
@@ -16,7 +17,7 @@ import { useApp } from '../store/AppContext';
 import { Modal } from '../components/Modal';
 import { useToast } from '../components/Toast';
 import { supabase } from '../lib/supabase';
-import { getGheeRoundInput, getMilkLotAccounting, getMilkLotProductionReconciliation, getRoundMilkInput, isMilkProductionRound } from '../data/mockData';
+import { type MilkBalanceRoundCorrection,type MilkBalanceWasteCorrection,getGheeRoundInput, getMilkLotAccounting, getMilkLotProductionReconciliation, getRoundMilkInput, isMilkProductionRound } from '../data/mockData';
 import { getPaneerPackWeight, paneerSkuByCode } from '../data/skuConfig';
 import { exportReconciliationWorkbook } from '../lib/operationalExports';
 import { comparePaneerBlockToPackedWeight } from '../lib/paneerWeightReconciliation';
@@ -42,6 +43,7 @@ const emptyMilkBalanceReviewForm: MilkBalanceReviewForm = {
 };
 
 export default function Reconciliation() {
+  const pendingSaveHandlers = useSaveOperationRef(new Set<string>());
   const {state:traceState}=useTraceability();
   const { milkLots, productionRounds, wasteEvents, updateMilkLot, updateProductionRound, updateWasteEvent } = useApp();
   const { showToast } = useToast();
@@ -224,9 +226,9 @@ export default function Reconciliation() {
     packedWeightKg: summary.packedWeightKg + row.comparison.packedWeightKg,
     differenceKg: summary.differenceKg + row.comparison.differenceKg,
   }), { blockWeightKg: 0, pan111Kg: 0, packableWeightKg: 0, packedWeightKg: 0, differenceKg: 0 });
-  const verifyRoundSkus = (round: typeof productionRounds[number]) => {
+  const verifyRoundSkus = async (round: typeof productionRounds[number]) => {
     if (!isKbOwner || !round.packedSkus?.length) return;
-    updateProductionRound(round.id, {
+    await updateProductionRound(round.id, {
       verifiedPackedSkus: round.packedSkus.filter(pack => pack.sku !== 'PAN111'),
       verifiedSkuAt: new Date().toISOString(),
       verifiedSkuBy: 'kb',
@@ -234,6 +236,9 @@ export default function Reconciliation() {
   };
 
   const handleExport = async () => {
+    if (pendingSaveHandlers.current.has('handleExport')) return;
+    pendingSaveHandlers.current.add('handleExport');
+    try {
     if (!isExportOwner) {
       showToast('error', 'Only the owner can export operational records');
       return;
@@ -249,6 +254,8 @@ export default function Reconciliation() {
     } finally {
       setIsExporting(false);
     }
+
+    } finally { pendingSaveHandlers.current.delete('handleExport'); }
   };
 
   const openMilkBalanceReview = () => {
@@ -297,7 +304,7 @@ export default function Reconciliation() {
     });
   };
 
-  const saveMilkBalanceReview = () => {
+  const saveMilkBalanceReview = async () => {
     if (!selectedLot || !canReviewMilkBalance) {
       showToast('error', 'Only an owner or admin can correct the milk balance');
       return;
@@ -332,23 +339,25 @@ export default function Reconciliation() {
     }
     const reviewedAt = new Date().toISOString();
     const reviewedBy = auditIdentity.username.trim() || normalizedAuditRole;
-    const roundCorrections = reviewableMilkRounds.flatMap(round => {
+    const roundCorrections:MilkBalanceRoundCorrection[]=[];
+    for(const round of reviewableMilkRounds) {
       const previousInput = getRoundMilkInput(round);
       const correctedInput = milkBalanceReviewForm.roundInputs[round.id];
-      if (Math.abs(previousInput - correctedInput) <= 0.001) return [];
-      updateProductionRound(round.id, { actualInput: correctedInput });
-      return [{
+      if (Math.abs(previousInput - correctedInput) <= 0.001) continue;
+      await updateProductionRound(round.id, { actualInput: correctedInput });
+      roundCorrections.push({
         roundId: round.id,
         shiftNumber: round.shiftNumber,
         roundNumber: round.roundNumber,
         previousInput,
         correctedInput,
-      }];
-    });
-    const wasteCorrections = linkedMilkWasteEvents.flatMap(event => {
+      });
+    }
+    const wasteCorrections:MilkBalanceWasteCorrection[]=[];
+    for(const event of linkedMilkWasteEvents) {
       const correctedQuantity = milkBalanceReviewForm.wasteEventQuantities[event.id];
-      if (Math.abs(event.quantity - correctedQuantity) <= 0.001) return [];
-      updateWasteEvent(event.id, {
+      if (Math.abs(event.quantity - correctedQuantity) <= 0.001) continue;
+      await updateWasteEvent(event.id, {
         quantity: correctedQuantity,
         correctionHistory: [
           ...(event.correctionHistory || []),
@@ -361,15 +370,15 @@ export default function Reconciliation() {
           },
         ],
       });
-      return [{
+      wasteCorrections.push({
         wasteEventId: event.id,
         category: /spill/i.test(event.reason) ? 'spilled' as const : 'rejected' as const,
         eventDate: event.date,
         eventReason: event.reason,
         previousQuantity: event.quantity,
         correctedQuantity,
-      }];
-    });
+      });
+    }
     const before = {
       received: selectedLot.litresReceived,
       consumed: milkAccounting.consumed,
@@ -388,7 +397,7 @@ export default function Reconciliation() {
       remaining: projectedRemaining,
       overdraw: projectedOverdraw,
     };
-    updateMilkLot(selectedLot.id, {
+    await updateMilkLot(selectedLot.id, {
       litresReceived: after.received,
       litresConsumed: after.consumed,
       litresRemaining: after.remaining,
@@ -851,7 +860,7 @@ export default function Reconciliation() {
                           <div className={`text-[11px] font-semibold ${staffFlag ? 'text-red-700' : 'text-emerald-700'}`}>Output vs blocks: {staffVsBlocks >= 0 ? '+' : ''}{staffVsBlocks.toFixed(2)} kg</div>
                           <div className={`text-[11px] font-semibold ${verifiedFlag ? 'text-red-700' : 'text-emerald-700'}`}>Blocks vs verified: {blocksVsVerified >= 0 ? '+' : ''}{blocksVsVerified.toFixed(2)} kg</div>
                         </td>
-                        <td className="px-3 py-3">{round.packedSkus?.length ? <button onClick={() => verifyRoundSkus(round)} className="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100">{round.verifiedPackedSkus ? 'Re-verify SKUs' : 'Verify SKUs'}</button> : <span className="text-[11px] text-slate-400">No SKU record</span>}</td>
+                        <td className="px-3 py-3">{round.packedSkus?.length ? <button onClick={async () => { try { await verifyRoundSkus(round); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100">{round.verifiedPackedSkus ? 'Re-verify SKUs' : 'Verify SKUs'}</button> : <span className="text-[11px] text-slate-400">No SKU record</span>}</td>
                       </tr>
                     );
                   })}

@@ -59,23 +59,23 @@ interface AppState {
 
 interface AppContextType extends AppState {
   // Milk lot actions
-  addMilkLot: (lot: Omit<MilkLot, 'id'>) => void;
-  updateMilkLot: (id: string, updates: Partial<MilkLot>) => void;
-  recordHcpChillerReturn: (batch: CrumbingBatch) => void;
-  addCreamLot: (lot: Omit<CreamLot, 'id'>) => void;
-  updateCreamLot: (id: string, updates: Partial<CreamLot>) => void;
+  addMilkLot: (lot: Omit<MilkLot, 'id'>) => Promise<void>;
+  updateMilkLot: (id: string, updates: Partial<MilkLot>) => Promise<void>;
+  recordHcpChillerReturn: (batch: CrumbingBatch) => Promise<void>;
+  addCreamLot: (lot: Omit<CreamLot, 'id'>) => Promise<void>;
+  updateCreamLot: (id: string, updates: Partial<CreamLot>) => Promise<void>;
   
   // Shift actions
-  addProductionShift: (shift: Omit<ProductionShift, 'id'>) => boolean;
-  removeProductionShift: (id: string) => boolean;
-  updateProductionShift: (id: string, updates: Partial<ProductionShift>) => void;
+  addProductionShift: (shift: Omit<ProductionShift, 'id'>) => Promise<boolean>;
+  removeProductionShift: (id: string) => Promise<boolean>;
+  updateProductionShift: (id: string, updates: Partial<ProductionShift>) => Promise<void>;
   
   // Production round actions
-  addProductionRound: (round: Omit<ProductionRound, 'id'>) => void;
+  addProductionRound: (round: Omit<ProductionRound, 'id'>) => Promise<void>;
   createProductionRound: (round: Omit<ProductionRound, 'id' | 'roundNumber'>) => Promise<ProductionRound | null>;
-  removeProductionRound: (id: string) => boolean;
-  cancelProductionRound: (id: string, reason?: string) => boolean;
-  updateProductionRound: (id: string, updates: Partial<ProductionRound>) => void;
+  removeProductionRound: (id: string) => Promise<boolean>;
+  cancelProductionRound: (id: string, reason?: string) => Promise<boolean>;
+  updateProductionRound: (id: string, updates: Partial<ProductionRound>) => Promise<void>;
   recordPaneerBagCorrection: (request:BagCorrectionRequest)=>Promise<void>;
   recordPaneerAfterCutting: (request:AfterCuttingRequest)=>Promise<void>;
   recordPaneerTrayPacking: (request:TrayPackingRequest)=>Promise<void>;
@@ -93,32 +93,32 @@ interface AppContextType extends AppState {
   ) => Promise<void>;
   requestProductionRoundTypeChange: (id: string, newType: 'D' | 'C/S', reason: string) => Promise<boolean>;
   reviewProductionRoundTypeChange: (id: string, decision: 'approve' | 'reject', decisionReason?: string) => Promise<boolean>;
-  advanceRoundStatus: (id: string) => void;
+  advanceRoundStatus: (id: string) => Promise<void>;
   forceAdvanceRoundStatus: (id: string) => Promise<boolean>;
-  recordRoundOutput: (id: string, outputWeight: number, notes?: string) => void;
+  recordRoundOutput: (id: string, outputWeight: number, notes?: string) => Promise<void>;
   
   // Temperature actions
-  addTemperatureReading: (reading: Omit<TemperatureReading, 'id' | 'inRange'>) => void;
+  addTemperatureReading: (reading: Omit<TemperatureReading, 'id' | 'inRange'>) => Promise<void>;
   
   // Waste actions
-  addWasteEvent: (event: Omit<WasteEvent, 'id'>) => void;
-  updateWasteEvent: (id: string, updates: Partial<WasteEvent>) => void;
+  addWasteEvent: (event: Omit<WasteEvent, 'id'>) => Promise<void>;
+  updateWasteEvent: (id: string, updates: Partial<WasteEvent>) => Promise<void>;
   
   // Intermediate lot actions
-  addIntermediateLot: (lot: Omit<IntermediateLot, 'id'>) => void;
-  updateIntermediateLot: (id: string, updates: Partial<IntermediateLot>) => void;
+  addIntermediateLot: (lot: Omit<IntermediateLot, 'id'>) => Promise<void>;
+  updateIntermediateLot: (id: string, updates: Partial<IntermediateLot>) => Promise<void>;
   
   // Finished stock actions
-  addFinishedStock: (stock: Omit<FinishedStockLot, 'id'>) => void;
-  updateFinishedStock: (id: string, updates: Partial<FinishedStockLot>) => void;
+  addFinishedStock: (stock: Omit<FinishedStockLot, 'id'>) => Promise<void>;
+  updateFinishedStock: (id: string, updates: Partial<FinishedStockLot>) => Promise<void>;
   
   // Utility actions
-  addUtilityLog: (log: Omit<UtilityLog, 'id'>) => void;
+  addUtilityLog: (log: Omit<UtilityLog, 'id'>) => Promise<void>;
 
   // CIP actions
-  addCipRecord: (record: Omit<CipRecord, 'id'>) => void;
-  updateCipRecord: (id: string, updates: Partial<CipRecord>) => void;
-  closeButterLot: (closure: Omit<ButterLotClosure, 'id'>) => void;
+  addCipRecord: (record: Omit<CipRecord, 'id'>) => Promise<void>;
+  updateCipRecord: (id: string, updates: Partial<CipRecord>) => Promise<void>;
+  closeButterLot: (closure: Omit<ButterLotClosure, 'id'>) => Promise<void>;
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
@@ -209,9 +209,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [butterLotClosures, setButterLotClosures] = useSupabaseState<ButterLotClosure[]>('vejoy_butterLotClosures', []);
 
   // Milk lot actions
-  const addMilkLot = (lot: Omit<MilkLot, 'id'>) => {
+  const addMilkLot = async (lot: Omit<MilkLot, 'id'>) => {
     const newLot = { ...lot, id: `ml-${Date.now()}` };
-    setMilkLots(currentLots => [
+    await setMilkLots(currentLots => [
       ...currentLots.map(existingLot => (
         existingLot.status === 'active' || existingLot.isLatest
           ? { ...existingLot, status: (existingLot.status==='rejected'?'rejected':'completed') as MilkLot['status'], isLatest: false }
@@ -221,31 +221,31 @@ export function AppProvider({ children }: { children: ReactNode }) {
     ]);
   };
 
-  const updateMilkLot = (id: string, updates: Partial<MilkLot>) => {
-    setMilkLots(currentLots => currentLots.map(lot => lot.id === id ? { ...lot, ...updates } : lot));
+  const updateMilkLot = async (id: string, updates: Partial<MilkLot>) => {
+    await setMilkLots(currentLots => currentLots.map(lot => lot.id === id ? { ...lot, ...updates } : lot));
   };
 
-  const recordHcpChillerReturn = (batch: CrumbingBatch) => {
-    setMilkLots(currentLots => currentLots.map(lot => {
+  const recordHcpChillerReturn = async (batch: CrumbingBatch) => {
+    await setMilkLots(currentLots => currentLots.map(lot => {
       if (lot.id !== batch.sourceBatchId || !lot.halloumiPool) return lot;
       const pool = returnHcpBalanceToPool(lot.halloumiPool, batch);
       return pool === lot.halloumiPool ? lot : { ...lot, halloumiPool: pool };
     }));
   };
 
-  const addCreamLot = (lot: Omit<CreamLot, 'id'>) => {
-    setCreamLots(currentLots => [...currentLots, { ...lot, id: `cream-${Date.now()}` }]);
+  const addCreamLot = async (lot: Omit<CreamLot, 'id'>) => {
+    await setCreamLots(currentLots => [...currentLots, { ...lot, id: `cream-${Date.now()}` }]);
   };
 
-  const updateCreamLot = (id: string, updates: Partial<CreamLot>) => {
-    setCreamLots(currentLots => currentLots.map(lot => lot.id === id ? { ...lot, ...updates } : lot));
+  const updateCreamLot = async (id: string, updates: Partial<CreamLot>) => {
+    await setCreamLots(currentLots => currentLots.map(lot => lot.id === id ? { ...lot, ...updates } : lot));
   };
 
   // Shift actions
-  const addProductionShift = (shift: Omit<ProductionShift, 'id'>) => {
+  const addProductionShift = async (shift: Omit<ProductionShift, 'id'>) => {
     const newShift = { ...shift, id: `shift-${Date.now()}` };
     let created = true;
-    setProductionShifts(currentShifts => {
+    await setProductionShifts(currentShifts => {
       // A milk lot can have only one active shift with a given number. This
       // also makes rapid double-clicks and two open app tabs idempotent.
       const alreadyExists = currentShifts.some(existingShift =>
@@ -262,27 +262,27 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return created;
   };
 
-  const updateProductionShift = (id: string, updates: Partial<ProductionShift>) => {
-    setProductionShifts(currentShifts => currentShifts.map(shift =>
+  const updateProductionShift = async (id: string, updates: Partial<ProductionShift>) => {
+    await setProductionShifts(currentShifts => currentShifts.map(shift =>
       shift.id === id ? { ...shift, ...updates } : shift
     ));
   };
 
-  const removeProductionShift = (id: string) => {
+  const removeProductionShift = async (id: string) => {
     if (!productionShifts.some(shift => shift.id === id)) return false;
     if (productionRounds.some(round => round.shiftId === id)) return false;
-    setProductionShifts(currentShifts => currentShifts.filter(shift => shift.id !== id));
+    await setProductionShifts(currentShifts => currentShifts.filter(shift => shift.id !== id));
     return true;
   };
 
   // Production round actions
-  const addProductionRound = (round: Omit<ProductionRound, 'id'>) => {
+  const addProductionRound = async (round: Omit<ProductionRound, 'id'>) => {
     if (isMilkProductionRound(round) && round.plannedInput <= 0) return;
     const newRound = { ...round, id: `pr-${Date.now()}` };
-    setProductionRounds(currentRounds => [...currentRounds, newRound]);
+    await setProductionRounds(currentRounds => [...currentRounds, newRound]);
   };
 
-  const removeProductionRound = (id: string) => {
+  const removeProductionRound = async (id: string) => {
     const round = productionRounds.find(item => item.id === id);
     if (!round) return false;
 
@@ -292,17 +292,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
       Boolean(round.blockWeights?.length || round.packedSkus?.length || round.creamRecovered !== undefined || round.sppRecordedWeight !== undefined) ||
       intermediateLots.some(lot => lot.sourceBatchId === id);
     if (hasEvidence) return false;
-    setProductionRounds(currentRounds => currentRounds.filter(item => item.id !== id));
+    await setProductionRounds(currentRounds => currentRounds.filter(item => item.id !== id));
     return true;
   };
 
-  const cancelProductionRound = (id: string, reason?: string) => {
+  const cancelProductionRound = async (id: string, reason?: string) => {
     const round = productionRounds.find(item => item.id === id);
     if (!round || round.locked || round.status === 'cancelled') return false;
     const cancellationNote = reason?.trim() ? `Cancellation: ${reason.trim()}` : 'Cancellation: created by mistake';
     const occurredAt = new Date().toISOString();
     const recordedBy = typeof window === 'undefined' ? 'System' : window.localStorage.getItem('vejoy_user_username') || window.localStorage.getItem('vejoy_user_role') || 'User';
-    setProductionRounds(currentRounds => currentRounds.map(item => item.id === id ? {
+    await setProductionRounds(currentRounds => currentRounds.map(item => item.id === id ? {
       ...item,
       status: 'cancelled',
       locked: true,
@@ -334,7 +334,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         id: `pr-${Date.now()}`,
         roundNumber: nextRoundNumber,
       };
-      setProductionRounds(current => [...current, localRound]);
+      await setProductionRounds(current => [...current, localRound]);
       return localRound;
     }
 
@@ -380,7 +380,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const saved = action === 'record'
       ? prepareGheeAfOilRecord(round, request as RecordGheeAfOilRequest, actor, role, new Date().toISOString())
       : prepareGheeAfOilReview(round, request as ReviewGheeAfOilRequest, actor, role, new Date().toISOString());
-    setProductionRounds(current => current.map(item => item.id === saved.id ? saved : item));
+    await setProductionRounds(current => current.map(item => item.id === saved.id ? saved : item));
   };
   const recordGheeAfOil = (request: RecordGheeAfOilRequest) => saveGheeAfOil('record', request);
   const reviewGheeAfOil = (request: ReviewGheeAfOilRequest) => saveGheeAfOil('review', request);
@@ -398,7 +398,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const next = productionRounds.map(round => round.id === source.id ? { ...round, butterOutput: request.butterOutput, buttermilkOutput: request.buttermilkOutput,
           remainingBalance: request.butterOutput, status: 'churned', butterOutputOperationId: request.operationId } : round);
         const settled = settleLateButter(next, key, request.operationId, localStorage.getItem('vejoy_user_username') || 'Local tester', new Date().toISOString());
-        setProductionRounds(settled);
+        await setProductionRounds(settled);
         return settled.reduce((sum, round) => sum + Object.values(round.type === 'Ghee' ? round.butterSettlementHistory || {} : {})
           .filter(item => item.id === `${request.operationId}:${round.id}`).reduce((total, item) => total + item.matchedKg, 0), 0);
     }
@@ -413,7 +413,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!supabase) {
       const result = prepareLocalButterLoss(productionRounds, request, localStorage.getItem('vejoy_user_role') || '',
         localStorage.getItem('vejoy_user_username') || 'Local tester', new Date().toISOString());
-      setProductionRounds(current => {
+      await setProductionRounds(current => {
         // Recheck the latest local data rather than applying a stale full snapshot.
         return prepareLocalButterLoss(current, request, localStorage.getItem('vejoy_user_role') || '', result.loss.recordedBy, result.loss.recordedAt).rounds;
       });
@@ -436,8 +436,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return saved.round;
   };
 
-  const updateProductionRound = (id: string, updates: Partial<ProductionRound>) => {
-    setProductionRounds(currentRounds => currentRounds.map(round => {
+  const updateProductionRound = async (id: string, updates: Partial<ProductionRound>) => {
+    await setProductionRounds(currentRounds => currentRounds.map(round => {
       if (round.id !== id) return round;
       const nextRound = { ...round, ...updates };
       // A milk-production round must always retain a positive planned input.
@@ -459,7 +459,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       await runTraceCommand('activity',{roundId:id,updates,event,expectedRound:attempt?.expectedRound||current},attempt?`${attempt.operationId}:${event.type}`:undefined);
       if(attempt)attempt.expectedRound={...attempt.expectedRound,...updates};return;
     }
-    setProductionRounds(currentRounds => currentRounds.map(round => {
+    await setProductionRounds(currentRounds => currentRounds.map(round => {
       if (round.id !== id) return round;
       const occurredAt = event.occurredAt || new Date().toISOString();
       const nextRound: ProductionRound = {
@@ -517,7 +517,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
     const changedAt = new Date().toISOString();
     const changedBy = typeof window === 'undefined' ? 'local user' : window.localStorage.getItem('vejoy_user_username') || 'local user';
-    setProductionRounds(current => current.map(item => item.id === id ? {
+    await setProductionRounds(current => current.map(item => item.id === id ? {
       ...item,
       typeChangeRequest: {
         status: 'pending',
@@ -556,7 +556,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       applyCommittedProductionRounds(current => current.map(item => item.id === id ? data as ProductionRound : item));
       if (decision === 'approve' && (data as ProductionRound).paneerIngredientIssues?.length) {
         const reviewed = data as ProductionRound;
-        setProductionRounds(current => current.map(item => item.id === id
+        await setProductionRounds(current => current.map(item => item.id === id
           ? recordPaneerIngredientAllocation(item, reviewed.typeChangeRequest?.decidedAt || new Date().toISOString(),
             reviewed.typeChangeRequest?.decidedBy || 'Admin', 'Approved paneer type correction; standard allocation reconciled')
           : item));
@@ -567,14 +567,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const now = new Date().toISOString();
     const decidedBy = typeof window === 'undefined' ? 'local admin' : window.localStorage.getItem('vejoy_user_username') || 'local admin';
     if (decision === 'reject') {
-      setProductionRounds(current => current.map(item => item.id === id ? {
+      await setProductionRounds(current => current.map(item => item.id === id ? {
         ...item,
         typeChangeRequest: { ...request, status: 'rejected', decidedAt: now, decidedBy, decisionReason: decisionReason.trim() || undefined },
       } : item));
       return true;
     }
 
-    setProductionRounds(current => current.map(item => item.id === id ? recordPaneerIngredientAllocation({
+    await setProductionRounds(current => current.map(item => item.id === id ? recordPaneerIngredientAllocation({
       ...item,
       type: request.to,
       typeChangeRequest: { ...request, status: 'approved', decidedAt: now, decidedBy, decisionReason: decisionReason.trim() || undefined },
@@ -586,8 +586,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return true;
   };
 
-  const advanceRoundStatus = (id: string) => {
-    setProductionRounds(currentRounds => currentRounds.map(round => {
+  const advanceRoundStatus = async (id: string) => {
+    await setProductionRounds(currentRounds => currentRounds.map(round => {
       if (round.id !== id) return round;
       const currentIndex = statusFlow.indexOf(round.status as any);
       if (currentIndex === -1 || currentIndex >= statusFlow.length - 1) return round;
@@ -611,14 +611,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return true;
   };
 
-  const recordRoundOutput = (id: string, outputWeight: number, notes?: string) => {
-    setProductionRounds(currentRounds => currentRounds.map(round =>
+  const recordRoundOutput = async (id: string, outputWeight: number, notes?: string) => {
+    await setProductionRounds(currentRounds => currentRounds.map(round =>
       round.id === id ? { ...round, outputWeight, notes: notes || round.notes } : round
     ));
   };
 
   // Temperature actions
-  const addTemperatureReading = (reading: Omit<TemperatureReading, 'id' | 'inRange'>) => {
+  const addTemperatureReading = async (reading: Omit<TemperatureReading, 'id' | 'inRange'>) => {
     const milkTemperatureInRange = reading.coldChainStorageReading && typeof reading.milkTemperature === 'number'
       ? isRawMilkTemperatureInRange(reading.milkTemperature)
       : undefined;
@@ -626,13 +626,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
       ? milkTemperatureInRange ?? true
       : reading.temperature >= reading.targetMin && reading.temperature <= reading.targetMax;
     const newReading = { ...reading, milkTemperatureInRange, id: `t-${crypto.randomUUID()}`, inRange };
-    setTemperatureReadings(currentReadings => [...currentReadings, newReading]);
+    await setTemperatureReadings(currentReadings => [...currentReadings, newReading]);
   };
 
   // Waste actions
-  const addWasteEvent = (event: Omit<WasteEvent, 'id'>) => {
+  const addWasteEvent = async (event: Omit<WasteEvent, 'id'>) => {
     const newEvent = { ...event, id: `w-${Date.now()}` };
-    setWasteEvents(currentEvents => [...currentEvents, newEvent]);
+    await setWasteEvents(currentEvents => [...currentEvents, newEvent]);
 
     // Liquid raw-milk waste must reduce the linked receiving lot. The waste
     // event remains the audit record, while these lot counters keep the
@@ -642,7 +642,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       && Boolean(event.batchCode?.trim());
     if (isMilkWaste) {
       const isSpillage = /spill/i.test(event.reason);
-      setMilkLots(currentLots => currentLots.map(lot => {
+      await setMilkLots(currentLots => currentLots.map(lot => {
         const batchCode = event.batchCode?.trim();
         if (lot.id !== batchCode && lot.lotCode !== batchCode) return lot;
         const updatedLot = {
@@ -658,11 +658,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const updateWasteEvent = (id: string, updates: Partial<WasteEvent>) => {
+  const updateWasteEvent = async (id: string, updates: Partial<WasteEvent>) => {
     const previousEvent = wasteEvents.find(event => event.id === id);
     if (!previousEvent) return;
     const updatedEvent = { ...previousEvent, ...updates };
-    setWasteEvents(currentEvents => currentEvents.map(event => event.id === id ? updatedEvent : event));
+    await setWasteEvents(currentEvents => currentEvents.map(event => event.id === id ? updatedEvent : event));
 
     // Keep the receiving ledger synchronized when a linked raw-milk waste
     // record is corrected. Apply a delta rather than replacing the total so
@@ -675,7 +675,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const updatedCategory = getMilkWasteCategory(updatedEvent);
     if (!previousCategory && !updatedCategory) return;
 
-    setMilkLots(currentLots => currentLots.map(lot => {
+    await setMilkLots(currentLots => currentLots.map(lot => {
       let rejectedDelta = 0;
       let spilledDelta = 0;
       const previousBatchCode = previousEvent.batchCode?.trim();
@@ -701,40 +701,40 @@ export function AppProvider({ children }: { children: ReactNode }) {
   };
 
   // Intermediate lot actions
-  const addIntermediateLot = (lot: Omit<IntermediateLot, 'id'>) => {
+  const addIntermediateLot = async (lot: Omit<IntermediateLot, 'id'>) => {
     const newLot = { ...lot, id: `il-${Date.now()}` };
-    setIntermediateLots(currentLots => [...currentLots, newLot]);
+    await setIntermediateLots(currentLots => [...currentLots, newLot]);
   };
 
-  const updateIntermediateLot = (id: string, updates: Partial<IntermediateLot>) => {
-    setIntermediateLots(currentLots => currentLots.map(lot =>
+  const updateIntermediateLot = async (id: string, updates: Partial<IntermediateLot>) => {
+    await setIntermediateLots(currentLots => currentLots.map(lot =>
       lot.id === id ? { ...lot, ...updates } : lot
     ));
   };
 
   // Finished stock actions
-  const addFinishedStock = (stock: Omit<FinishedStockLot, 'id'>) => {
+  const addFinishedStock = async (stock: Omit<FinishedStockLot, 'id'>) => {
     const uniqueId = globalThis.crypto?.randomUUID?.() || `${Date.now()}-${stock.packingRunId}`;
     const newStock = { ...stock, id: `fs-${uniqueId}` };
-    setFinishedStock(currentStock => [...currentStock, newStock]);
+    await setFinishedStock(currentStock => [...currentStock, newStock]);
   };
 
-  const updateFinishedStock = (id: string, updates: Partial<FinishedStockLot>) => {
-    setFinishedStock(currentStock => currentStock.map(stock =>
+  const updateFinishedStock = async (id: string, updates: Partial<FinishedStockLot>) => {
+    await setFinishedStock(currentStock => currentStock.map(stock =>
       stock.id === id ? { ...stock, ...updates } : stock
     ));
   };
 
   // Utility actions
-  const addUtilityLog = (log: Omit<UtilityLog, 'id'>) => {
+  const addUtilityLog = async (log: Omit<UtilityLog, 'id'>) => {
     const newLog = { ...log, id: `u-${Date.now()}` };
-    setUtilityLogs(currentLogs => [...currentLogs, newLog]);
+    await setUtilityLogs(currentLogs => [...currentLogs, newLog]);
   };
 
   // CIP actions
-  const addCipRecord = (record: Omit<CipRecord, 'id'>) => {
+  const addCipRecord = async (record: Omit<CipRecord, 'id'>) => {
     const newRecord = { ...record, id: `cip-${Date.now()}` };
-    setCipRecords(currentRecords => {
+    await setCipRecords(currentRecords => {
       const alreadyRecorded = currentRecords.some(existing =>
         existing.frequency === record.frequency && (
           record.frequency === 'daily'
@@ -746,15 +746,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
     });
   };
 
-  const updateCipRecord = (id: string, updates: Partial<CipRecord>) => {
-    setCipRecords(currentRecords => currentRecords.map(record =>
+  const updateCipRecord = async (id: string, updates: Partial<CipRecord>) => {
+    await setCipRecords(currentRecords => currentRecords.map(record =>
       record.id === id ? { ...record, ...updates } : record
     ));
   };
 
-  const closeButterLot = (closure: Omit<ButterLotClosure, 'id'>) => {
+  const closeButterLot = async (closure: Omit<ButterLotClosure, 'id'>) => {
     const id = `${closure.sourceType}:${closure.sourceLotId}`;
-    setButterLotClosures(current => current.some(existing => existing.id === id)
+    await setButterLotClosures(current => current.some(existing => existing.id === id)
       ? current
       : [...current, { ...closure, id }]);
   };

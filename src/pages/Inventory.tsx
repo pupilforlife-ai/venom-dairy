@@ -1,3 +1,4 @@
+import {useRef as useSaveOperationRef} from 'react';
 import { Link } from 'react-router-dom';
 import { Fragment, useMemo, useState } from 'react';
 import {
@@ -74,6 +75,7 @@ interface FinishedSkuGroup {
 }
 
 export default function Inventory() {
+  const pendingSaveHandlers = useSaveOperationRef(new Set<string>());
   const {
     intermediateLots,
     finishedStock,
@@ -197,7 +199,11 @@ export default function Inventory() {
     setShowTransferModal(true);
   };
 
-  const handleTransfer = () => {
+  const handleTransfer = async () => {
+    if (pendingSaveHandlers.current.has('handleTransfer')) return;
+    pendingSaveHandlers.current.add('handleTransfer');
+    try {
+    try {
     const [kind, id] = transferTarget.split('|') as [TransferKind | undefined, string | undefined];
     if (!kind || !id || !transferDestination) {
       showToast('error', 'Select stock and a destination before transferring');
@@ -214,12 +220,16 @@ export default function Inventory() {
       showToast('error', 'The stock is already at that location');
       return;
     }
-    updateIntermediateLot(id, { storageLocation: transferDestination });
+    await updateIntermediateLot(id, { storageLocation: transferDestination });
     showToast('success', `${lot.productName} transferred to ${transferDestination}`);
 
     setShowTransferModal(false);
     setTransferTarget('');
     setTransferDestination('');
+
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
+
+    } finally { pendingSaveHandlers.current.delete('handleTransfer'); }
   };
 
   const selectedTransferLabel = (() => {

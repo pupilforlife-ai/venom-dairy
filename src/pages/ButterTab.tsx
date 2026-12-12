@@ -1,3 +1,4 @@
+import {useRef as useSaveOperationRef} from 'react';
 import { useRef, useState } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import { Plus, Package, CheckCircle2 } from 'lucide-react';
@@ -72,6 +73,7 @@ type ButterPoolView = {
 const blendedButterStatuses = ['pubbb_pool', 'psbbb_pool', 'bb05_pool'];
 
 export default function ButterTab({ selectedMilkLotId }: { selectedMilkLotId: string }) {
+  const pendingSaveHandlers = useSaveOperationRef(new Set<string>());
   const { productionRounds, milkLots, creamLots, butterLotClosures, closeButterLot, updateProductionRound, addProductionRound, updateMilkLot, updateCreamLot, recordButterLoss, recordButterOutput } = useApp();
   const { showToast } = useToast();
   const currentRole = typeof window === 'undefined' ? '' : window.localStorage.getItem('vejoy_user_role')?.toLowerCase() || '';
@@ -315,7 +317,11 @@ export default function ButterTab({ selectedMilkLotId }: { selectedMilkLotId: st
     setShowNewRoundModal(true);
   };
 
-  const handleCreateRound = () => {
+  const handleCreateRound = async () => {
+    if (pendingSaveHandlers.current.has('handleCreateRound')) return;
+    pendingSaveHandlers.current.add('handleCreateRound');
+    try {
+    try {
     if (!newRound.roundDate || (newRound.creamSource === 'internal' && !newRound.milkLotId) || !newRound.creamLotId || inputCreamQuantity === null || inputCreamQuantity <= 0) {
       showToast('error', 'Please fill all required fields');
       return;
@@ -348,7 +354,7 @@ export default function ButterTab({ selectedMilkLotId }: { selectedMilkLotId: st
         return;
       }
       if (creamLots.some(cream => cream.id === creamLot.id)) {
-        updateCreamLot(creamLot.id, {
+        await updateCreamLot(creamLot.id, {
           consumed: creamLot.consumed + inputCreamQuantity,
           remaining: creamLot.remaining - inputCreamQuantity,
         });
@@ -378,7 +384,7 @@ export default function ButterTab({ selectedMilkLotId }: { selectedMilkLotId: st
       ? getDateBatchCode('BUT', newRound.roundDate)
       : `BUT-${sourceCream}`;
     const dateRoundId = `butter-${newRound.roundDate}-${newRound.creamSource === 'internal' ? sourceMilkLot!.id : externalCreamLot?.id || 'external'}`;
-    addProductionRound({
+    await addProductionRound({
       // Empty milk-lot fields are intentional for purchased cream: its source
       // genealogy is the standalone cream lot recorded below.
       milkLotId: sourceMilkLot?.id || '',
@@ -410,14 +416,30 @@ export default function ButterTab({ selectedMilkLotId }: { selectedMilkLotId: st
       : `Butter round created: ${batchCode}/R${roundNumber}${creamMessage}`);
     setShowNewRoundModal(false);
     setNewRound({ roundDate: new Date().toISOString().slice(0, 10), milkLotId: '', roundNumber: 1, creamSource: 'internal', creamLotId: '', inputQuantity: '', team: '' });
+
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
+
+    } finally { pendingSaveHandlers.current.delete('handleCreateRound'); }
   };
 
-  const handleStatusChange = (roundId: string, newStatus: ButterStatus) => {
-    updateProductionRound(roundId, { status: newStatus });
+  const handleStatusChange = async (roundId: string, newStatus: ButterStatus) => {
+    if (pendingSaveHandlers.current.has('handleStatusChange')) return;
+    pendingSaveHandlers.current.add('handleStatusChange');
+    try {
+    try {
+    await updateProductionRound(roundId, { status: newStatus });
     showToast('success', `Status: ${butterStatusLabels[newStatus]}`);
+
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
+
+    } finally { pendingSaveHandlers.current.delete('handleStatusChange'); }
   };
 
   const handleRecordOutput = async () => {
+    if (pendingSaveHandlers.current.has('handleRecordOutput')) return;
+    pendingSaveHandlers.current.add('handleRecordOutput');
+    try {
+    try {
     if (savingOutput.current || !selectedRound) return;
     if (!Number.isFinite(outputForm.butterOutput) || outputForm.butterOutput <= 0 || !Number.isFinite(outputForm.buttermilkOutput) || outputForm.buttermilkOutput < 0) {
       showToast('error', 'Please enter valid output quantities'); return;
@@ -434,6 +456,10 @@ export default function ButterTab({ selectedMilkLotId }: { selectedMilkLotId: st
       outputAttempt.current = null; setShowOutputModal(false); setOutputForm({ butterOutput: 0, buttermilkOutput: 0 });
     } catch (error) { showToast('error', error instanceof Error ? error.message : 'Butter output was not confirmed'); }
     finally { savingOutput.current = false; setRecordingOutput(false); }
+
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
+
+    } finally { pendingSaveHandlers.current.delete('handleRecordOutput'); }
   };
 
   const openBlending = (pool: ButterPoolView) => {
@@ -448,7 +474,11 @@ export default function ButterTab({ selectedMilkLotId }: { selectedMilkLotId: st
     setShowBlendingModal(true);
   };
 
-  const handleBlending = () => {
+  const handleBlending = async () => {
+    if (pendingSaveHandlers.current.has('handleBlending')) return;
+    pendingSaveHandlers.current.add('handleBlending');
+    try {
+    try {
     const internalQuantity = blendingForm.internalButterQuantity || 0;
     const externalQuantity = blendingForm.externalButterQuantity || 0;
     const totalButter = internalQuantity + externalQuantity;
@@ -478,22 +508,22 @@ export default function ButterTab({ selectedMilkLotId }: { selectedMilkLotId: st
     const recipe = calculateButterBlendRecipe(totalButter, blendingForm.isSalted);
     const poolStatus = blendingForm.isSalted ? 'psbbb_pool' : 'pubbb_pool';
 
-    const consumePool = (pool: ButterPoolView | undefined, quantity: number) => {
+    const consumePool = async (pool: ButterPoolView | undefined, quantity: number) => {
       if (!pool || quantity <= 0) return;
       let remainingToConsume = quantity;
-      pool.rounds.forEach(round => {
-        if (remainingToConsume <= 0) return;
+      for (const round of pool.rounds) {
+        if (remainingToConsume <= 0) continue;
         const available = Math.max(0, round.remainingBalance ?? round.butterOutput ?? 0);
         const consumed = Math.min(available, remainingToConsume);
-        if (consumed <= 0) return;
+        if (consumed <= 0) continue;
         const nextRemaining = Math.max(0, available - consumed);
-        updateProductionRound(round.id, {
+        await updateProductionRound(round.id, {
           destination: 'blending',
           status: nextRemaining > 0 ? round.status : 'blending',
           remainingBalance: nextRemaining,
         });
         remainingToConsume -= consumed;
-      });
+      }
     };
     consumePool(internalPool, internalQuantity);
     consumePool(externalPool, externalQuantity);
@@ -507,7 +537,7 @@ export default function ButterTab({ selectedMilkLotId }: { selectedMilkLotId: st
     const blendRoundNumber = butterRounds
       .filter(round => getRoundDate(round) === blendDate)
       .reduce((max, round) => Math.max(max, round.roundNumber), 0) + 1;
-    addProductionRound({
+    await addProductionRound({
       milkLotId: sourceRound.milkLotId,
       milkLotCode: sourceRound.milkLotCode,
       roundDate: blendDate,
@@ -545,7 +575,7 @@ export default function ButterTab({ selectedMilkLotId }: { selectedMilkLotId: st
     if (internalSource) {
       const milkLot = milkLots.find(lot => lot.id === internalSource.milkLotId);
       if (milkLot?.butterPool) {
-        updateMilkLot(milkLot.id, {
+        await updateMilkLot(milkLot.id, {
           butterPool: {
             ...milkLot.butterPool,
             usedInBlending: (milkLot.butterPool.usedInBlending || 0) + internalQuantity,
@@ -564,9 +594,17 @@ export default function ButterTab({ selectedMilkLotId }: { selectedMilkLotId: st
     setShowBlendingModal(false);
     setSelectedPoolId(null);
     setBlendingForm({ internalButterPoolId: '', externalButterPoolId: '', internalButterQuantity: 0, externalButterQuantity: 0, isSalted: false });
+
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
+
+    } finally { pendingSaveHandlers.current.delete('handleBlending'); }
   };
 
-  const handleCloseButterLot = () => {
+  const handleCloseButterLot = async () => {
+    if (pendingSaveHandlers.current.has('handleCloseButterLot')) return;
+    pendingSaveHandlers.current.add('handleCloseButterLot');
+    try {
+    try {
     if (!canCloseButterLot) {
       showToast('error', 'Only an owner or admin can close a butter lot');
       return;
@@ -579,7 +617,7 @@ export default function ButterTab({ selectedMilkLotId }: { selectedMilkLotId: st
       showToast('error', 'This butter lot is already closed');
       return;
     }
-    closeButterLot({
+    await closeButterLot({
       sourceType: butterLotToClose.sourceType,
       sourceLotId: butterLotToClose.sourceLotId,
       sourceLotCode: butterLotToClose.lotLabel,
@@ -593,6 +631,10 @@ export default function ButterTab({ selectedMilkLotId }: { selectedMilkLotId: st
     setButterLotToCloseKey(null);
     setConfirmButterLotClosure(false);
     setSelectedButterSourceLotKey(null);
+
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
+
+    } finally { pendingSaveHandlers.current.delete('handleCloseButterLot'); }
   };
 
   const openPacking = (pool: ButterPoolView, sku: 'PUBB' | 'PUBBB' | 'PSBBB' | 'BB05') => {
@@ -601,7 +643,11 @@ export default function ButterTab({ selectedMilkLotId }: { selectedMilkLotId: st
     setShowPackingModal(true);
   };
 
-  const handlePack = () => {
+  const handlePack = async () => {
+    if (pendingSaveHandlers.current.has('handlePack')) return;
+    pendingSaveHandlers.current.add('handlePack');
+    try {
+    try {
     if (!selectedPoolId || packingForm.quantity <= 0) {
       showToast('error', 'Please enter valid quantity');
       return;
@@ -648,15 +694,15 @@ export default function ButterTab({ selectedMilkLotId }: { selectedMilkLotId: st
 
     const packingDelta = totalWeight;
     let remainingToPack = packingDelta;
-    pool.rounds.forEach((round, index) => {
-      if (remainingToPack <= 0) return;
+    for (const [index, round] of pool.rounds.entries()) {
+      if (remainingToPack <= 0) continue;
       const available = Math.max(0, round.remainingBalance ?? round.butterOutput ?? 0);
       const consumed = Math.min(available, remainingToPack);
-      if (consumed <= 0) return;
+      if (consumed <= 0) continue;
       const nextRemaining = Math.max(0, available - consumed);
       const isBlendedRound = pool.kind === 'blended';
       const isRepresentative = index === 0;
-      updateProductionRound(round.id, {
+      await updateProductionRound(round.id, {
         ...(isRepresentative ? {
           packedSkus: [...(round.packedSkus || []), { sku: packingForm.sku, cases, loose: looseUnits }],
           packedButterWeight: (round.packedButterWeight || 0) + packingDelta,
@@ -665,12 +711,12 @@ export default function ButterTab({ selectedMilkLotId }: { selectedMilkLotId: st
         status: nextRemaining > 0 ? (isBlendedRound ? round.status : 'packed_as_pubb') : 'packed',
       });
       remainingToPack -= consumed;
-    });
+    }
 
     const internalSource = pool.origin === 'internal' ? pool.rounds[0] : undefined;
     const milkLot = internalSource ? milkLots.find(lot => lot.id === internalSource.milkLotId) : undefined;
     if (directButterOutput && milkLot?.butterPool) {
-      updateMilkLot(milkLot.id, {
+      await updateMilkLot(milkLot.id, {
         butterPool: {
           ...milkLot.butterPool,
           packedAsPubb: Math.max(0, milkLot.butterPool.packedAsPubb + packingDelta),
@@ -683,6 +729,10 @@ export default function ButterTab({ selectedMilkLotId }: { selectedMilkLotId: st
     setShowPackingModal(false);
     setSelectedPoolId(null);
     setPackingForm({ sku: '', quantity: 0, unit: 'balls' });
+
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
+
+    } finally { pendingSaveHandlers.current.delete('handlePack'); }
   };
 
   const getActionButtons = (round: any) => {
@@ -696,7 +746,7 @@ export default function ButterTab({ selectedMilkLotId }: { selectedMilkLotId: st
       buttons.push(
         <button
           key="churn"
-          onClick={() => handleStatusChange(round.id, 'churning')}
+          onClick={async () => { try { await handleStatusChange(round.id, 'churning'); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }}
           className="px-3 py-1.5 bg-blue-500 text-white rounded text-xs font-medium hover:bg-blue-600"
         >
           Start Churning
@@ -719,7 +769,7 @@ export default function ButterTab({ selectedMilkLotId }: { selectedMilkLotId: st
       buttons.push(
         <button
           key="handover"
-          onClick={() => handleStatusChange(round.id, 'handed_over')}
+          onClick={async () => { try { await handleStatusChange(round.id, 'handed_over'); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }}
           className="flex items-center gap-1 px-3 py-1.5 bg-emerald-700 text-white rounded text-xs font-medium hover:bg-emerald-800"
         >
           <CheckCircle2 className="w-3 h-3" /> Hand Over
@@ -867,10 +917,10 @@ export default function ButterTab({ selectedMilkLotId }: { selectedMilkLotId: st
                     </div>
                     <div>
                       <ButterPackingActions kind={pool.kind} poolSku={poolSku} onPack={sku => openPacking(pool, sku)} />
-                      {pool.kind === 'blended' && <ButterPoolLossAction role={currentRole} poolId={pool.id} batchCode={pool.batchId} availableKg={pool.availableBalance} onRecord={async request => {
+                      {pool.kind === 'blended' && <ButterPoolLossAction role={currentRole} poolId={pool.id} batchCode={pool.batchId} availableKg={pool.availableBalance} onRecord={async request => {try {
                         await recordButterLoss(request);
                         showToast('success', 'Confirmed butter loss recorded. Produced and packed quantities retained.');
-                      }} />}
+                      } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); }}} />}
                       {pool.kind === 'blended' && (poolSku === 'PSBBB' || poolSku === 'BB05') && <p className="mt-2 max-w-sm text-[11px] text-emerald-700">BB05 bricks and PSBBB balls share this balance. Pack either format, including soft butter left over from the extruder.</p>}
                     </div>
                   </div>
@@ -1286,7 +1336,7 @@ export default function ButterTab({ selectedMilkLotId }: { selectedMilkLotId: st
           </div>
           <div className="flex gap-2 pt-2">
             <button
-              onClick={() => void handleRecordOutput()}
+              onClick={async () => { try { void await handleRecordOutput(); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }}
               disabled={recordingOutput}
               className="flex-1 px-4 py-2.5 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700"
             >

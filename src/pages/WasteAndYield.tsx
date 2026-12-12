@@ -1,3 +1,4 @@
+import {useRef as useSaveOperationRef} from 'react';
 import { useState } from 'react';
 import {
   AlertTriangle,
@@ -35,6 +36,7 @@ const wasteReasons = [
 ];
 
 export default function WasteAndYield() {
+  const pendingSaveHandlers = useSaveOperationRef(new Set<string>());
   const { wasteEvents, milkLots, productionRounds, addWasteEvent } = useApp();
   const { showToast } = useToast();
   const [showLogModal, setShowLogModal] = useState(false);
@@ -95,7 +97,11 @@ export default function WasteAndYield() {
     batchCode: '',
   });
 
-  const handleLogWaste = () => {
+  const handleLogWaste = async () => {
+    if (pendingSaveHandlers.current.has('handleLogWaste')) return;
+    pendingSaveHandlers.current.add('handleLogWaste');
+    try {
+    try {
     if (!newWaste.product || !newWaste.quantity || !newWaste.recordedBy) {
       showToast('error', 'Please fill in all required fields');
       return;
@@ -104,7 +110,7 @@ export default function WasteAndYield() {
       showToast('error', 'Select the affected milk lot for liquid milk waste');
       return;
     }
-    addWasteEvent({
+    await addWasteEvent({
       date: new Date().toISOString().split('T')[0],
       product: newWaste.product,
       quantity: newWaste.quantity,
@@ -117,6 +123,10 @@ export default function WasteAndYield() {
     showToast('success', `Waste logged: ${newWaste.quantity} ${newWaste.unit} of ${newWaste.product}`);
     setShowLogModal(false);
     setNewWaste({ product: '', quantity: 0, unit: 'kg', reason: 'Texture defect', recordedBy: '', batchCode: '' });
+
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
+
+    } finally { pendingSaveHandlers.current.delete('handleLogWaste'); }
   };
 
   return (

@@ -7,7 +7,7 @@ import { buildCoatingBalanceRecord, getCoatingBalanceReport, getCreamCheeseUsage
 
 interface Props {
   batch: CrumbingBatch;
-  onSave: (record: CoatingBalanceRecord) => boolean;
+  onSave: (record: CoatingBalanceRecord) => boolean | Promise<boolean>;
   onOpenProcess: () => void;
 }
 const inputClass = 'mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm';
@@ -39,7 +39,7 @@ export function CrumbingIngredientBalances({ batch, onSave, onOpenProcess }: Pro
     setValues(m ? Object.fromEntries(Object.entries(m).filter(([, value]) => typeof value === 'number').map(([key, value]) => [key, String(value)])) : {});
     setOpen(true);
   };
-  const save = () => {
+  const save = async () => {
     try {
       if (batch.type === 'SPP' && issued.iyababa + issued.predust > 0 && !flavourBasis) throw new Error('Choose how the flavour balance was weighed.');
       if (issued.batterMix > 0 && !batterBasis) throw new Error('Choose dry powder or prepared batter.');
@@ -59,7 +59,7 @@ export function CrumbingIngredientBalances({ batch, onSave, onOpenProcess }: Pro
       };
       const record = buildCoatingBalanceRecord(batch, measurement, { id: uuidv4(), recordedAt: new Date().toISOString(),
         recordedBy: window.localStorage.getItem('vejoy_user_username') || '', note });
-      if (onSave(record)) setOpen(false);
+      if (await onSave(record)) setOpen(false);
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Could not record balances'); }
   };
   return <>

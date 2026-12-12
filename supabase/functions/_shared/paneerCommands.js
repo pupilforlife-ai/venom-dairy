@@ -4,8 +4,8 @@ var HALLOUMI_DEFAULT_SALT_G = 750;
 var quantity = (n) => Math.round(n * 1e9) / 1e9;
 function halloumiPlanningRecipe(milkLitres, saltGPer240L = HALLOUMI_DEFAULT_SALT_G) {
   if (![milkLitres, saltGPer240L].every((n) => Number.isFinite(n) && n >= 0)) throw Error("Halloumi milk and salt allowance must be zero or positive.");
-  const rounds = milkLitres / HALLOUMI_RECIPE_MILK_LITRES;
-  return { milkLitres, rounds, calciumChlorideKg: quantity(rounds * 0.192), rennetMl: quantity(rounds * 15), saltKg: quantity(rounds * saltGPer240L / 1e3), calciumWaterLitres: quantity(rounds * 3.8), rennetWaterLitres: quantity(rounds * 0.5), saltGPer240L };
+  const rounds2 = milkLitres / HALLOUMI_RECIPE_MILK_LITRES;
+  return { milkLitres, rounds: rounds2, calciumChlorideKg: quantity(rounds2 * 0.192), rennetMl: quantity(rounds2 * 15), saltKg: quantity(rounds2 * saltGPer240L / 1e3), calciumWaterLitres: quantity(rounds2 * 3.8), rennetWaterLitres: quantity(rounds2 * 0.5), saltGPer240L };
 }
 
 // src/traceability/liquidIngredients.ts
@@ -424,8 +424,8 @@ function getRoundMilkInput(round) {
   if (round.actualInput > 0) return round.actualInput;
   return Math.max(0, round.plannedInput);
 }
-function getMilkLotAccounting(lot, rounds) {
-  const lotRounds = rounds.filter(
+function getMilkLotAccounting(lot, rounds2) {
+  const lotRounds = rounds2.filter(
     (round) => (round.milkLotId === lot.id || round.milkLotCode === lot.lotCode) && isMilkProductionRound(round)
   );
   const accountableRounds = lotRounds.filter((round) => getRoundMilkInput(round) > 0);
@@ -452,17 +452,17 @@ var milkStorageVessels = [
 ];
 
 // src/lib/milkRejection.ts
-function milkRejectionQuote(lot, rounds) {
-  const a = getMilkLotAccounting(lot, rounds);
+function milkRejectionQuote(lot, rounds2) {
+  const a = getMilkLotAccounting(lot, rounds2);
   return { received: lot.litresReceived, consumed: a.consumed, rejected: lot.litresRejected, spilled: lot.litresSpilled, sold: a.sold, remaining: a.remaining, overdraw: a.overdraw };
 }
 var litres = (n) => Math.round(n * 1e6) / 1e6;
-function recordMilkRejection(lots, rounds, p, actor, role, at, id) {
+function recordMilkRejection(lots, rounds2, p, actor, role, at, id) {
   if (!["owner", "admin"].includes(role)) throw Error("Only Owner/Admin can record rejected milk.");
   const lot = lots.find((l) => l.id === p.lotId);
   if (!lot) throw Error("Milk lot not found.");
   if (lot.receiptStatus === "planned" || lot.litresReceived <= 0) throw Error("Record the delivered milk volume before recording a rejection.");
-  const before = milkRejectionQuote(lot, rounds);
+  const before = milkRejectionQuote(lot, rounds2);
   if (!p.expected || Object.entries(before).some(([key, value]) => p.expected[key] !== value)) throw Error("The milk balance changed. Reopen Reject milk and check the current balance.");
   if (!Number.isFinite(p.quantity) || p.quantity <= 0) throw Error("Enter the rejected litres, greater than zero.");
   if (p.quantity > before.remaining) throw Error(`Only ${before.remaining.toLocaleString()} L remains unaccounted for. Review existing production, sales or rejection records first.`);
@@ -550,8 +550,8 @@ function getProductionSourceBatchCode(round) {
 function getLegacyPackingRunId(roundId, packIndex) {
   return `legacy-${roundId}-${packIndex}`;
 }
-function getProductionPackingEntries(rounds) {
-  return rounds.flatMap((round) => {
+function getProductionPackingEntries(rounds2) {
+  return rounds2.flatMap((round) => {
     if (["cancelled", "spoiled"].includes(round.status)) return [];
     const sourceBatchCode = getProductionSourceBatchCode(round);
     return (round.packedSkus || []).flatMap((rawPack, packIndex) => {
@@ -568,15 +568,15 @@ function getProductionPackingEntries(rounds) {
     });
   });
 }
-function matchesLegacyStock(stock, entry) {
-  return normalizeFinishedGoodsSku(stock.sku) === entry.pack.sku && (stock.sourceBatchCodes || []).includes(entry.sourceBatchCode) && (stock.cases || 0) === (entry.pack.cases || 0) && (stock.loosePackets || 0) === (entry.pack.loose || 0) && (stock.caseWeightKg ?? 0) === (entry.pack.caseWeightKg ?? 0);
+function matchesLegacyStock(stock2, entry) {
+  return normalizeFinishedGoodsSku(stock2.sku) === entry.pack.sku && (stock2.sourceBatchCodes || []).includes(entry.sourceBatchCode) && (stock2.cases || 0) === (entry.pack.cases || 0) && (stock2.loosePackets || 0) === (entry.pack.loose || 0) && (stock2.caseWeightKg ?? 0) === (entry.pack.caseWeightKg ?? 0);
 }
-function reconcileFinishedStock(rounds, finishedStock) {
-  const entries = getProductionPackingEntries(rounds);
+function reconcileFinishedStock(rounds2, finishedStock) {
+  const entries = getProductionPackingEntries(rounds2);
   const claimedStockIds = /* @__PURE__ */ new Set();
   const productionLines = entries.map((entry) => {
     const linkedStock = finishedStock.find(
-      (stock) => !claimedStockIds.has(stock.id) && (stock.packingRunId === entry.packingRunId || !entry.pack.packingRunId && matchesLegacyStock(stock, entry))
+      (stock2) => !claimedStockIds.has(stock2.id) && (stock2.packingRunId === entry.packingRunId || !entry.pack.packingRunId && matchesLegacyStock(stock2, entry))
     );
     if (linkedStock) {
       claimedStockIds.add(linkedStock.id);
@@ -620,18 +620,18 @@ function reconcileFinishedStock(rounds, finishedStock) {
       sourcePackIndex: entry.packIndex
     };
   });
-  const otherPersistedLines = finishedStock.filter((stock) => !claimedStockIds.has(stock.id)).map((stock) => ({
-    ...stock,
-    sku: normalizeFinishedGoodsSku(stock.sku),
+  const otherPersistedLines = finishedStock.filter((stock2) => !claimedStockIds.has(stock2.id)).map((stock2) => ({
+    ...stock2,
+    sku: normalizeFinishedGoodsSku(stock2.sku),
     persisted: true
   }));
   return [...productionLines, ...otherPersistedLines];
 }
 
 // src/traceability/unitStockTransfer.ts
-function stockTransferAllocation(stock, cases, loosePackets) {
-  if (stock.mixedCaseId && loosePackets) throw Error("A mixed case must retain its full packet composition. Record whole-case handover.");
-  return { stockId: stock.id, packingRunId: stock.packingRunId, cases, loosePackets, sourceBatchCodes: stock.sourceBatchCodes, mixedCaseId: stock.mixedCaseId, mixedCaseParts: stock.mixedCaseParts?.map((p) => ({ ...p, packets: p.packets * cases / (stock.mixedCaseCount || 1) })) };
+function stockTransferAllocation(stock2, cases, loosePackets) {
+  if (stock2.mixedCaseId && loosePackets) throw Error("A mixed case must retain its full packet composition. Record whole-case handover.");
+  return { stockId: stock2.id, packingRunId: stock2.packingRunId, cases, loosePackets, sourceBatchCodes: stock2.sourceBatchCodes, mixedCaseId: stock2.mixedCaseId, mixedCaseParts: stock2.mixedCaseParts?.map((p) => ({ ...p, packets: p.packets * cases / (stock2.mixedCaseCount || 1) })) };
 }
 
 // src/traceability/server/handover.ts
@@ -666,30 +666,30 @@ function preparePaneerHandover(d, q, actor, role, at) {
   if (remaining > 0.01 && !["still_in_production", "incorrectly_recorded"].includes(f.partialTransferDisposition)) throw Error("Classify the untransferred balance.");
   if (remaining > 0.01 && f.partialTransferDisposition === "incorrectly_recorded" && !f.partialDispositionReason?.trim()) throw Error("Enter the discrepancy reason.");
   if (remaining > 0.01 && f.partialTransferDisposition === "still_in_production" && !["Dairy Container (Finished Stock)", "Chiller"].includes(f.partialStorageLocation)) throw Error("Choose Container or Chiller for the remaining stock.");
-  let stock = [...d.vejoy_finishedStock], rounds = d.vejoy_productionRounds;
+  let stock2 = [...d.vejoy_finishedStock], rounds2 = d.vejoy_productionRounds;
   const allocations = [];
   let serial = 0;
   const add = (row) => {
     const item = { ...row, id: `fs-${q.id}-${++serial}` };
-    stock.push(item);
+    stock2.push(item);
     return item;
   };
   const reviewed = { status: "handed_over", storageLocation: f.destination, finishedGoodsBatchCode: f.finishedGoodsBatchCode.trim(), finishedGoodsBatchCodeReviewedBy: actor, finishedGoodsBatchCodeReviewedAt: at, finishedGoodsBatchCodeReviewMethod: c.finishedGoodsBatchCode === f.finishedGoodsBatchCode.trim() ? "automatic_suggestion" : "owner_admin_override" };
   const remainingState = f.partialTransferDisposition === "incorrectly_recorded" ? "incorrectly_recorded" : "awaiting_handover";
   const remainderInfo = { status: remainingState, storageLocation: f.partialTransferDisposition === "still_in_production" ? f.partialStorageLocation : void 0, productionRemainderReviewId: q.id, ...remainingState === "incorrectly_recorded" ? { incorrectlyRecordedAt: at, incorrectlyRecordedBy: actor, incorrectlyRecordedReason: f.partialDispositionReason.trim() } : {} };
   if (extraKg > 5e-3) {
-    const round = rounds.find((x) => x.id === f.extraSourceRoundId);
+    const round = rounds2.find((x) => x.id === f.extraSourceRoundId);
     if (!round || !["D", "C/S"].includes(round.type) || !definition.sourceTypes.includes(round.type)) throw Error("Choose the paneer source round for the extra packing.");
     if (extraKg > (getPaneerRoundRemainingBalance(round) ?? 0) + 0.01) throw Error("Extra packing exceeds that round\u2019s recorded balance.");
     const pack = { sku: c.sku, cases: extraCases, loose: extraLoose, ...definition.packMode === "weight_loose" ? { caseWeightKg: c.caseWeightKg || getDefaultPaneerCaseWeightKg(definition), looseWeightKg: extraLooseKg } : definition.packMode === "weight_only" ? { weightKg: extraKg } : {}, packingRunId: `pb-${round.id}-${q.id}`, recordedBy: actor, recordedAt: at, lastSaveOperationId: q.id, ...labelsForPacking(round, c.sku, d.vejoy_milkLots.find((x) => x.id === round.milkLotId), d.vejoy_traceability) };
     const balance = (getPaneerRoundRemainingBalance(round) || 0) - extraKg;
-    rounds = rounds.map((x) => x.id !== round.id ? x : { ...x, packedSkus: [...x.packedSkus || [], pack], remainingBalance: balance, historyEvents: [...x.historyEvents || [], { id: q.id, type: "packing_recorded", stage: "Packing Recorded", source: "workflow", recordedBy: actor, occurredAt: at, details: `Physical handover verification: ${extraCases} cases + ${extraLoose} loose \xB7 ${extraKg} kg` }] });
+    rounds2 = rounds2.map((x) => x.id !== round.id ? x : { ...x, packedSkus: [...x.packedSkus || [], pack], remainingBalance: balance, historyEvents: [...x.historyEvents || [], { id: q.id, type: "packing_recorded", stage: "Packing Recorded", source: "workflow", recordedBy: actor, occurredAt: at, details: `Physical handover verification: ${extraCases} cases + ${extraLoose} loose \xB7 ${extraKg} kg` }] });
     const row = add({ ...pack, productName: c.productName, loosePackets: extraLoose, totalPackets: definition.packMode === "units" ? extraCases * units + extraLoose : 0, sourceBatchCodes: [getProductionSourceBatchCode(round)], createdAt: at, ...reviewed });
     allocations.push(stockTransferAllocation(row, extraCases, extraLoose));
   }
   let casesLeft = Math.min(f.verifiedCases, availableCases), looseLeft = Math.min(f.verifiedLoose, availableLoose), looseKgLeft = Math.min(f.verifiedLooseWeightKg, availableLooseKg), kgLeft = Math.min(f.quantity, available);
   for (const original of quoted) {
-    const source = stock.find((x) => x.id === original.id) || original;
+    const source = stock2.find((x) => x.id === original.id) || original;
     const takeCases = Math.min(original.cases || 0, casesLeft), takeLoose = Math.min(original.loosePackets || 0, looseLeft), takeLooseKg = Math.min(original.looseWeightKg || 0, looseKgLeft);
     const transferred = definition.packMode === "units" ? { cases: takeCases, loosePackets: takeLoose, totalPackets: takeCases * units + takeLoose } : definition.packMode === "weight_loose" ? { cases: takeCases, loosePackets: 0, totalPackets: 0, caseWeightKg: original.caseWeightKg || c.caseWeightKg || getDefaultPaneerCaseWeightKg(definition), looseWeightKg: takeLooseKg } : { cases: 0, loosePackets: 0, totalPackets: 0, weightKg: Math.min(weight(original), kgLeft) };
     const transferredQuantity = definition.packMode === "units" ? transferred.totalPackets : weight({ ...source, ...transferred });
@@ -700,7 +700,7 @@ function preparePaneerHandover(d, q, actor, role, at) {
     const remainder = definition.packMode === "units" ? { cases: original.cases - takeCases, loosePackets: original.loosePackets - takeLoose, totalPackets: original.totalPackets - transferred.totalPackets } : definition.packMode === "weight_loose" ? { cases: original.cases - takeCases, loosePackets: 0, totalPackets: 0, caseWeightKg: transferred.caseWeightKg, looseWeightKg: (original.looseWeightKg || 0) - takeLooseKg } : { cases: 0, loosePackets: 0, totalPackets: 0, weightKg: weight(original) - transferredQuantity };
     const remainderQuantity = definition.packMode === "units" ? remainder.totalPackets : weight({ ...source, ...remainder });
     const materialize2 = (value) => {
-      if (original.persisted) stock = stock.map((x) => x.id === original.id ? { ...x, ...value } : x);
+      if (original.persisted) stock2 = stock2.map((x) => x.id === original.id ? { ...x, ...value } : x);
       else add({ ...source, ...value, sourceStockId: original.id });
     };
     if (transferredQuantity <= 0) {
@@ -716,15 +716,15 @@ function preparePaneerHandover(d, q, actor, role, at) {
     }
   }
   const record = { id: q.id, recordKind: review ? "balance_review" : "handover", sourceType: "finished_stock", sourceId: c.sourceId, sku: c.sku, stockAllocations: allocations, sourceBatchCodes: c.sourceBatchCodes, milkLotCodes: c.milkLotCodes, milkLotGroupLabel: c.milkLotLabel, productName: c.productName, batchCode: c.batchCode, finishedGoodsBatchCode: f.finishedGoodsBatchCode.trim(), finishedGoodsBatchCodeReviewedBy: actor, finishedGoodsBatchCodeReviewedAt: at, finishedGoodsBatchCodeReviewMethod: reviewed.finishedGoodsBatchCodeReviewMethod, quantity: f.quantity, unit: definition.packMode === "units" ? "packets" : "kg", cases: f.verifiedCases, looseQuantity: f.verifiedLoose, storageLocation: f.destination, destination: f.destination, handedOverBy: f.handedOverBy.trim(), handedOverAt: at, quantityVerified: !review, quantityVerifiedBy: actor, quantityVerifiedAt: at, recordedQuantityBeforeVerification: available, quantityVariance: f.quantity - available, notes: f.notes?.trim() || void 0, ...remaining > 0.01 ? { partialTransferDisposition: f.partialTransferDisposition, partialRemainderQuantity: remaining, partialDispositionReason: f.partialDispositionReason?.trim(), partialReviewedBy: actor, partialStorageLocation: f.partialStorageLocation } : {} };
-  return { documents: { ...d, vejoy_productionRounds: rounds, vejoy_finishedStock: stock, vejoy_distributionHandovers: [...d.vejoy_distributionHandovers, record] }, result: record };
+  return { documents: { ...d, vejoy_productionRounds: rounds2, vejoy_finishedStock: stock2, vejoy_distributionHandovers: [...d.vejoy_distributionHandovers, record] }, result: record };
 }
 
 // src/traceability/mixedPaneerCases.ts
 var packingSourceKey = (roundId, pack, index) => JSON.stringify([roundId, pack.packingRunId || `legacy-index:${index}`]);
-function loosePacketSources(rounds, lots, state) {
+function loosePacketSources(rounds2, lots, state) {
   const used = /* @__PURE__ */ new Map();
   for (const item of Object.values(state.mixedCases || {})) if (!item.voided) for (const part of item.parts) used.set(part.source.key, (used.get(part.source.key) || 0) + part.packets);
-  return rounds.filter((r) => ["D", "C/S"].includes(r.type) && !["cancelled", "spoiled"].includes(r.status)).flatMap((round) => (round.packedSkus || []).flatMap((pack, index) => {
+  return rounds2.filter((r) => ["D", "C/S"].includes(r.type) && !["cancelled", "spoiled"].includes(r.status)).flatMap((round) => (round.packedSkus || []).flatMap((pack, index) => {
     const definition = paneerSkuByCode[pack.sku];
     if (definition?.packMode !== "units" || !definition.unitsPerCase) return [];
     const labels = packingLabels(round, pack.sku, lots.find((l) => l.id === round.milkLotId), state), key = packingSourceKey(round.id, pack, index), usedLoose = used.get(key) || 0;
@@ -752,13 +752,13 @@ function loosePacketSources(rounds, lots, state) {
 function requestFingerprint(request) {
   return JSON.stringify({ sku: request.sku, caseCount: request.caseCount, parts: [...request.parts].sort((a, b) => a.key.localeCompare(b.key)) });
 }
-function buildMixedPaneerCase(request, rounds, lots, state, actor, at) {
+function buildMixedPaneerCase(request, rounds2, lots, state, actor, at) {
   const definition = paneerSkuByCode[request.sku];
   if (definition?.packMode !== "units" || !definition.unitsPerCase) throw Error("Choose a paneer SKU packed by packet count.");
   if (!Number.isSafeInteger(request.caseCount) || request.caseCount < 1) throw Error("Enter a positive whole number of cases.");
   if (!request.id || !actor.trim()) throw Error("The case reference and recorder are required.");
   if (request.parts.length < 1 || new Set(request.parts.map((p) => p.key)).size !== request.parts.length) throw Error("Choose at least one loose-packet entry, once each.");
-  const sources = loosePacketSources(rounds, lots, state);
+  const sources = loosePacketSources(rounds2, lots, state);
   const parts = request.parts.map((part) => {
     const source = sources.find((s) => s.key === part.key);
     if (!source || source.sku !== request.sku) throw Error("The selected packing source no longer matches this SKU.");
@@ -782,18 +782,18 @@ function buildMixedPaneerCase(request, rounds, lots, state, actor, at) {
     return b.productionDate.localeCompare(a.productionDate) || b.shift - a.shift;
   };
   const majority = [...groups.values()].sort((a, b) => b.packets - a.packets || latestShift(a.source, b.source))[0].source;
-  const round = rounds.find((r) => r.id === majority.roundId);
+  const round = rounds2.find((r) => r.id === majority.roundId);
   const label = majority.caseBatchCode || packingLabels(round, request.sku, lots.find((l) => l.id === majority.lotId), state).caseBatchCode;
   if (!label) throw Error(majority.productionDate ? `The ${request.sku} prefix is missing. Owner/Admin can confirm it in Batch Traceability.` : `Lot ${majority.lotCode}: start of production date is unavailable. Check its recorded Shift 1 date or set the lot\u2019s start of production date. Its receipt date is not used for this label.`);
   return { id: request.id, number: Math.max(0, ...Object.values(state.mixedCases || {}).map((c) => c.number || 0)) + 1, sku: request.sku, caseCount: request.caseCount, packetsPerCase: definition.unitsPerCase, caseBatchCode: label, productionDate: majority.productionDate, labelLotId: majority.lotId, labelShift: majority.shift, parts, recordedAt: at, recordedBy: actor, requestFingerprint: requestFingerprint(request) };
 }
-function recordMixedPaneerCase(state, request, rounds, lots, actor, at) {
+function recordMixedPaneerCase(state, request, rounds2, lots, actor, at) {
   const previous = state.mixedCases?.[request.id];
   if (previous) {
     if (previous.requestFingerprint !== requestFingerprint(request) || previous.recordedBy !== actor) throw Error("This case reference already belongs to a different entry.");
     return state;
   }
-  const entry = buildMixedPaneerCase(request, rounds, lots, state, actor, at);
+  const entry = buildMixedPaneerCase(request, rounds2, lots, state, actor, at);
   return { ...state, mixedCases: { ...state.mixedCases, [entry.id]: entry } };
 }
 function voidMixedPaneerCase(state, id, reason, actor, role, at) {
@@ -811,19 +811,19 @@ function stockForLooseSource(source, lines) {
   const run = source.packingRunId || getLegacyPackingRunId(source.roundId, source.packIndex);
   return lines.filter((l) => !l.mixedCaseId && l.sku === source.sku && (l.sourceRoundId === source.roundId && l.sourcePackIndex === source.packIndex || l.packingRunId === run || l.packingRunId.startsWith(run + "-")));
 }
-function materialize(state, stock, entry, rounds, lots, actor, at) {
+function materialize(state, stock2, entry, rounds2, lots, actor, at) {
   if (entry.voided) throw Error("A cancelled case cannot be linked to stock.");
   if (entry.stockLink) {
-    if (!stock.some((s) => s.mixedCaseId === entry.id)) throw Error("The linked case stock record is missing. Owner review required.");
-    return { state, stock };
+    if (!stock2.some((s) => s.mixedCaseId === entry.id)) throw Error("The linked case stock record is missing. Owner review required.");
+    return { state, stock: stock2 };
   }
-  let nextStock = [...stock];
+  let nextStock = [...stock2];
   const allocations = [], before = [], after = [];
-  const sources = loosePacketSources(rounds, lots, state);
+  const sources = loosePacketSources(rounds2, lots, state);
   for (const part of entry.parts) {
     const current = sources.find((s) => s.key === part.source.key);
     if (!current || current.fingerprint !== part.source.fingerprint || current.usedLoose > current.recordedLoose) throw Error("A case source changed. Review its original packing entry before linking stock.");
-    const lines = stockForLooseSource(current, reconcileFinishedStock(rounds, nextStock)).filter(onSite).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    const lines = stockForLooseSource(current, reconcileFinishedStock(rounds2, nextStock)).filter(onSite).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
     let left = part.packets;
     for (const line2 of lines) {
       const take = Math.min(left, line2.loosePackets);
@@ -839,7 +839,7 @@ function materialize(state, stock, entry, rounds, lots, actor, at) {
   }
   const id = `mixed-stock-${entry.id}`;
   if (nextStock.some((s) => s.id === id || s.mixedCaseId === entry.id)) throw Error("Case stock already exists without its allocation link. Owner review required.");
-  const sourcesCodes = [...new Set(entry.parts.map((p) => getProductionSourceBatchCode(rounds.find((r) => r.id === p.source.roundId))))];
+  const sourcesCodes = [...new Set(entry.parts.map((p) => getProductionSourceBatchCode(rounds2.find((r) => r.id === p.source.roundId))))];
   const line = { id, sku: entry.sku, productName: paneerSkuByCode[entry.sku].productName, packingRunId: `mixed-case-${entry.id}`, cases: entry.caseCount, loosePackets: 0, totalPackets: entry.caseCount * entry.packetsPerCase, storageLocation: "Dairy Container (Finished Stock)", status: "awaiting_handover", createdAt: at, sourceBatchCodes: sourcesCodes, finishedGoodsBatchCode: entry.caseBatchCode, caseBatchCode: entry.caseBatchCode, traceabilityProductionDate: entry.productionDate, mixedCaseId: entry.id, mixedCaseCount: entry.caseCount, mixedCaseParts: structuredClone(entry.parts) };
   nextStock.push(line);
   after.push(structuredClone(line));
@@ -847,29 +847,29 @@ function materialize(state, stock, entry, rounds, lots, actor, at) {
   const event = { id: "assemble-" + entry.id, kind: "assembly", at, by: actor, reason: "Existing loose packets physically assembled into cases", caseId: entry.id, before, after };
   return { state: { ...state, mixedCases: { ...state.mixedCases, [entry.id]: linked }, stockEvents: { ...state.stockEvents, [event.id]: event } }, stock: nextStock };
 }
-function assembleMixedCaseStock(state, stock, request, rounds, lots, actor, at) {
-  const next = recordMixedPaneerCase(state, request, rounds, lots, actor, at);
-  return materialize(next, stock, next.mixedCases[request.id], rounds, lots, actor, at);
+function assembleMixedCaseStock(state, stock2, request, rounds2, lots, actor, at) {
+  const next = recordMixedPaneerCase(state, request, rounds2, lots, actor, at);
+  return materialize(next, stock2, next.mixedCases[request.id], rounds2, lots, actor, at);
 }
-function linkExistingMixedCaseStock(state, stock, id, rounds, lots, actor, role, at) {
+function linkExistingMixedCaseStock(state, stock2, id, rounds2, lots, actor, role, at) {
   if (!["owner", "admin"].includes(role)) throw Error("Owner/Admin must review an earlier assembly before linking its stock.");
   const entry = state.mixedCases?.[id];
   if (!entry) throw Error("Case not found.");
-  return materialize(state, stock, entry, rounds, lots, actor, at);
+  return materialize(state, stock2, entry, rounds2, lots, actor, at);
 }
-function cancelMixedCaseStock(state, stock, id, reason, actor, role, at) {
+function cancelMixedCaseStock(state, stock2, id, reason, actor, role, at) {
   const entry = state.mixedCases?.[id];
   if (!entry) throw Error("Case not found.");
-  if (entry.voided) return { state, stock };
+  if (entry.voided) return { state, stock: stock2 };
   const next = voidMixedPaneerCase(state, id, reason, actor, role, at);
-  if (!entry.stockLink) return { state: next, stock };
-  const caseLines = stock.filter((s) => s.mixedCaseId === id), total = caseLines.reduce((n, s) => n + s.totalPackets, 0);
+  if (!entry.stockLink) return { state: next, stock: stock2 };
+  const caseLines = stock2.filter((s) => s.mixedCaseId === id), total = caseLines.reduce((n, s) => n + s.totalPackets, 0);
   if (caseLines.some((s) => s.totalPackets > 0 && !onSite(s)) || total !== entry.caseCount * entry.packetsPerCase) throw Error("Return all case stock to production before cancelling this assembly. Transferred or discrepancy stock cannot be released as loose again.");
   const before = structuredClone(caseLines), after = [];
-  let nextStock = stock.map((s) => s.mixedCaseId === id ? { ...s, cases: 0, loosePackets: 0, totalPackets: 0, status: "incorrectly_recorded", incorrectlyRecordedAt: at, incorrectlyRecordedBy: actor, incorrectlyRecordedReason: "Assembly cancelled: " + reason } : s);
+  let nextStock = stock2.map((s) => s.mixedCaseId === id ? { ...s, cases: 0, loosePackets: 0, totalPackets: 0, status: "incorrectly_recorded", incorrectlyRecordedAt: at, incorrectlyRecordedBy: actor, incorrectlyRecordedReason: "Assembly cancelled: " + reason } : s);
   entry.parts.forEach((part, index) => {
     const run = part.source.packingRunId || getLegacyPackingRunId(part.source.roundId, part.source.packIndex);
-    const original = stock.find((s) => s.id === entry.stockLink.allocations.find((a) => a.sourceKey === part.source.key)?.stockId);
+    const original = stock2.find((s) => s.id === entry.stockLink.allocations.find((a) => a.sourceKey === part.source.key)?.stockId);
     if (!original) throw Error("Original source stock reference missing. Owner review required.");
     const released = { ...original, id: `released-${id}-${index}`, packingRunId: `${run}-assembly-release-${id}`, cases: 0, loosePackets: part.packets, totalPackets: part.packets, status: "awaiting_handover", storageLocation: "Dairy Container (Finished Stock)", createdAt: at, mixedCaseId: void 0, mixedCaseParts: void 0, mixedCaseCount: void 0, sourceStockId: original.id };
     nextStock.push(released);
@@ -878,14 +878,14 @@ function cancelMixedCaseStock(state, stock, id, reason, actor, role, at) {
   const event = { id: "disassemble-" + id, kind: "disassembly", at, by: actor, reason, caseId: id, before, after };
   return { state: { ...next, stockEvents: { ...next.stockEvents, [event.id]: event } }, stock: nextStock };
 }
-function returnMixedCaseStock(state, stock, request, actor, role, at) {
+function returnMixedCaseStock(state, stock2, request, actor, role, at) {
   if (!["owner", "admin"].includes(role)) throw Error("Owner/Admin must record returns.");
   const prior = state.stockEvents?.[request.id];
   if (prior) {
     if (prior.requestFingerprint !== JSON.stringify(request) || prior.by !== actor) throw Error("Return reference already used.");
-    return { state, stock };
+    return { state, stock: stock2 };
   }
-  const line = stock.find((s) => s.id === request.stockId);
+  const line = stock2.find((s) => s.id === request.stockId);
   if (!line?.mixedCaseId || line.status !== "handed_over") throw Error("Select transferred mixed-case stock.");
   if (JSON.stringify(line) !== request.expectedStock) throw Error("Stock changed. Reopen the return.");
   if (!Number.isSafeInteger(request.cases) || request.cases <= 0 || request.cases > line.cases || request.reason.trim().length < 5) throw Error("Enter available whole cases and a return reason.");
@@ -893,46 +893,46 @@ function returnMixedCaseStock(state, stock, request, actor, role, at) {
   const units = paneerSkuByCode[line.sku].unitsPerCase, returned = { ...line, id: "return-" + request.id, packingRunId: line.packingRunId + "-return-" + request.id, cases: request.cases, loosePackets: 0, totalPackets: request.cases * units, status: "returned", storageLocation: request.location, sourceStockId: line.id };
   const remaining = { ...line, cases: line.cases - request.cases, totalPackets: line.totalPackets - request.cases * units };
   const event = { id: request.id, kind: "return", requestFingerprint: JSON.stringify(request), at, by: actor, reason: request.reason, caseId: line.mixedCaseId, before: [structuredClone(line)], after: [remaining, returned] };
-  return { state: { ...state, stockEvents: { ...state.stockEvents, [event.id]: event } }, stock: [...stock.map((s) => s.id === line.id ? remaining : s), returned] };
+  return { state: { ...state, stockEvents: { ...state.stockEvents, [event.id]: event } }, stock: [...stock2.map((s) => s.id === line.id ? remaining : s), returned] };
 }
 
 // src/traceability/pan111Reconciliation.ts
 var kg = (n) => Math.round(n * 1e9) / 1e9;
-function lotScrambleSummary(rounds, lotId, state) {
-  const sources = rounds.filter((r) => r.milkLotId === lotId && ["D", "C/S"].includes(r.type) && !["cancelled", "spoiled"].includes(r.status)).filter((r) => r.blockWeights?.length || r.cutBy || r.paneerCuttingDetails || state.rounds[r.id]?.value.cutting.scrambleKg != null).map((r) => ({ roundId: r.id, shift: r.shiftNumber, round: r.roundNumber, kg: r.paneerCuttingDetails?.scrambleKg ?? state.rounds[r.id]?.value.cutting.scrambleKg ?? null })).sort((a, b) => a.shift - b.shift || a.round - b.round || a.roundId.localeCompare(b.roundId));
+function lotScrambleSummary(rounds2, lotId, state) {
+  const sources = rounds2.filter((r) => r.milkLotId === lotId && ["D", "C/S"].includes(r.type) && !["cancelled", "spoiled"].includes(r.status)).filter((r) => r.blockWeights?.length || r.cutBy || r.paneerCuttingDetails || state.rounds[r.id]?.value.cutting.scrambleKg != null).map((r) => ({ roundId: r.id, shift: r.shiftNumber, round: r.roundNumber, kg: r.paneerCuttingDetails?.scrambleKg ?? state.rounds[r.id]?.value.cutting.scrambleKg ?? null })).sort((a, b) => a.shift - b.shift || a.round - b.round || a.roundId.localeCompare(b.roundId));
   if (sources.some((s) => s.kg !== null && (!Number.isFinite(s.kg) || s.kg < 0))) throw Error("A scramble weight is invalid. Review its source round.");
   return { sources, totalKg: kg(sources.reduce((n, s) => n + (s.kg || 0), 0)), missingRoundIds: sources.filter((s) => s.kg === null).map((s) => s.roundId) };
 }
-function sourceStock(lot, stock) {
-  return stock.filter((s) => s.productId === "pan111" && s.sourceMilkLotCode === lot.lotCode);
+function sourceStock(lot, stock2) {
+  return stock2.filter((s) => s.productId === "pan111" && s.sourceMilkLotCode === lot.lotCode);
 }
-function pan111Fingerprint(rounds, lot, state, stock) {
-  return JSON.stringify({ lotId: lot.id, lotCode: lot.lotCode, sources: lotScrambleSummary(rounds, lot.id, state).sources, stock: sourceStock(lot, stock) });
+function pan111Fingerprint(rounds2, lot, state, stock2) {
+  return JSON.stringify({ lotId: lot.id, lotCode: lot.lotCode, sources: lotScrambleSummary(rounds2, lot.id, state).sources, stock: sourceStock(lot, stock2) });
 }
-function reconcilePan111(state, stock, request, rounds, lots, actor, role, at) {
+function reconcilePan111(state, stock2, request, rounds2, lots, actor, role, at) {
   if (!["owner", "admin"].includes(role.toLowerCase())) throw Error("Only Owner/Admin may confirm final PAN111.");
   if (!request.id || !actor.trim()) throw Error("A save reference and recorder are required.");
   const requestKey = JSON.stringify(request), previous = state.pan111Reconciliations?.[request.lotId];
   if (previous) {
-    if (previous.id === request.id && previous.requestKey === requestKey && previous.recordedBy === actor) return { state, stock };
+    if (previous.id === request.id && previous.requestKey === requestKey && previous.recordedBy === actor) return { state, stock: stock2 };
     throw Error("Final PAN111 has already been recorded for this milk lot. Review the saved reconciliation; do not add it twice.");
   }
   const lot = lots.find((l) => l.id === request.lotId);
   if (!lot) throw Error("Milk lot not found.");
   if (!Number.isFinite(request.measuredKg) || request.measuredKg < 0) throw Error("Final PAN111 must be zero or positive, in kg.");
-  if (pan111Fingerprint(rounds, lot, state, stock) !== request.expectedFingerprint) throw Error("Scramble or PAN111 stock changed. Reopen the form before confirming.");
-  const summary = lotScrambleSummary(rounds, lot.id, state), measuredKg = kg(request.measuredKg), differenceKg = kg(measuredKg - summary.totalKg);
+  if (pan111Fingerprint(rounds2, lot, state, stock2) !== request.expectedFingerprint) throw Error("Scramble or PAN111 stock changed. Reopen the form before confirming.");
+  const summary = lotScrambleSummary(rounds2, lot.id, state), measuredKg = kg(request.measuredKg), differenceKg = kg(measuredKg - summary.totalKg);
   if ((Math.abs(differenceKg) > 1e-9 || summary.missingRoundIds.length) && request.reason.trim().length < 5) throw Error("Enter a reason for the lot-level difference or missing round measurements.");
-  const existing = sourceStock(lot, stock), existingKg = kg(existing.reduce((n, s) => n + s.producedQuantity, 0));
+  const existing = sourceStock(lot, stock2), existingKg = kg(existing.reduce((n, s) => n + s.producedQuantity, 0));
   if (existing.some((s) => !Number.isFinite(s.producedQuantity) || s.producedQuantity < 0) || existingKg > measuredKg) throw Error(`Existing PAN111 recovery records total ${existingKg} kg. Owner must review those recoveries before confirming a lower final amount; they will not be overwritten.`);
   const additional = kg(measuredKg - existingKg), id = "pan111-final-" + request.id;
   const added = [];
   if (additional > 0) {
-    if (stock.some((s) => s.id === id)) throw Error("This stock reference already exists. Review the saved recovery.");
+    if (stock2.some((s) => s.id === id)) throw Error("This stock reference already exists. Review the saved recovery.");
     added.push({ id, lotCode: `PAN111-${lot.lotCode}`, productId: "pan111", productName: "PAN111 (Recovered Paneer)", productClass: "intermediate", sourceBatchId: lot.id, sourceBatchCode: lot.lotCode, producedQuantity: additional, currentQuantity: additional, uom: "kg", storageLocation: "Chiller", status: "available", producedAt: at, sourceMilkLotCode: lot.lotCode, sourceShift: 0, sourceRound: 0, qualityClass: "standard", shelfLifeDays: 730, useByDate: new Date(Date.parse(at) + 730 * 864e5).toISOString(), priorityUse: false });
   }
   const entry = { id: request.id, lotId: lot.id, lotCode: lot.lotCode, sources: structuredClone(summary.sources), scrambleKg: summary.totalKg, measuredKg, differenceKg, missingRoundIds: summary.missingRoundIds, reason: request.reason.trim(), recordedAt: at, recordedBy: actor, requestKey, stockIds: [...existing, ...added].map((s) => s.id) };
-  return { state: { ...state, pan111Reconciliations: { ...state.pan111Reconciliations, [lot.id]: entry } }, stock: added.length ? [...stock, ...added] : stock };
+  return { state: { ...state, pan111Reconciliations: { ...state.pan111Reconciliations, [lot.id]: entry } }, stock: added.length ? [...stock2, ...added] : stock2 };
 }
 
 // src/traceability/paneerTrays.ts
@@ -957,15 +957,15 @@ function trayPackingProgress(round) {
 function trayPackingFingerprint(round) {
   return JSON.stringify({ assignment: trayAssignment(round).key, history: round.paneerTrayPackingHistory || [], wholeRoundPacked: ["packed", "handed_over"].includes(round.status) });
 }
-function saveTrayPacking(rounds, request, actor, role, at) {
+function saveTrayPacking(rounds2, request, actor, role, at) {
   if (!request.id || !actor.trim()) throw Error("A save reference and recorder are required.");
-  const requestKey = JSON.stringify(request), prior = rounds.find((r) => r.paneerTrayPackingHistory?.some((h) => h.id === request.id));
+  const requestKey = JSON.stringify(request), prior = rounds2.find((r) => r.paneerTrayPackingHistory?.some((h) => h.id === request.id));
   if (prior) {
     const entry2 = prior.paneerTrayPackingHistory.find((h) => h.id === request.id);
     if (prior.id !== request.roundId || entry2.requestKey !== requestKey || entry2.recordedBy !== actor) throw Error("This save reference belongs to a different tray packing record.");
-    return rounds;
+    return rounds2;
   }
-  const round = rounds.find((r) => r.id === request.roundId);
+  const round = rounds2.find((r) => r.id === request.roundId);
   if (!round) throw Error("Round not found.");
   const progress = trayPackingProgress(round), assigned = progress.assignment.numbers;
   if (!["D", "C/S"].includes(round.type) || !assigned.length) throw Error("Record this paneer round\u2019s physical tray numbers first.");
@@ -975,7 +975,7 @@ function saveTrayPacking(rounds, request, actor, role, at) {
   if (selected.some((n) => !Number.isSafeInteger(n) || n < 1 || n > 20 || !assigned.includes(n)) || new Set(selected).size !== selected.length) throw Error("Select each assigned tray once, from 1 to 20.");
   if (progress.inferred) {
     if (selected.length !== assigned.length) throw Error("This whole round is recorded packed, so all its trays are empty. Owner/Admin must correct the round status before reopening a tray.");
-    return rounds;
+    return rounds2;
   }
   const packed = [...selected].sort((a, b) => a - b), before = progress.explicit ? progress.packed : [], reopened = before.filter((n) => !packed.includes(n));
   if (reopened.length) {
@@ -983,10 +983,10 @@ function saveTrayPacking(rounds, request, actor, role, at) {
     if (request.reason.trim().length < 5) throw Error("Enter a reason for reopening packed trays.");
   }
   if (!progress.explicit && !packed.length) throw Error("Select at least one tray that has been fully packed and emptied.");
-  if (progress.explicit && JSON.stringify(before) === JSON.stringify(packed)) return rounds;
+  if (progress.explicit && JSON.stringify(before) === JSON.stringify(packed)) return rounds2;
   const entry = { id: request.id, assignmentKey: progress.assignment.key, assignedNumbers: [...assigned], beforePacked: [...before], packedNumbers: packed, recordedAt: at, recordedBy: actor, reason: request.reason.trim(), requestKey };
   const pending = assigned.filter((n) => !packed.includes(n));
-  return rounds.map((r) => r.id === round.id ? { ...r, paneerTrayPackingHistory: [...r.paneerTrayPackingHistory || [], entry], historyEvents: [...r.historyEvents || [], { id: request.id, type: "tray_packing_recorded", stage: "Tray packing", occurredAt: at, recordedBy: actor, source: reopened.length ? "correction" : "workflow", details: `Fully packed trays: ${packed.join(", ") || "none"} \xB7 Still waiting: ${pending.join(", ") || "none"}${reopened.length ? ` \xB7 Reopened ${reopened.join(", ")}: ${entry.reason}` : ""} \xB7 Case and packet quantities recorded separately` }] } : r);
+  return rounds2.map((r) => r.id === round.id ? { ...r, paneerTrayPackingHistory: [...r.paneerTrayPackingHistory || [], entry], historyEvents: [...r.historyEvents || [], { id: request.id, type: "tray_packing_recorded", stage: "Tray packing", occurredAt: at, recordedBy: actor, source: reopened.length ? "correction" : "workflow", details: `Fully packed trays: ${packed.join(", ") || "none"} \xB7 Still waiting: ${pending.join(", ") || "none"}${reopened.length ? ` \xB7 Reopened ${reopened.join(", ")}: ${entry.reason}` : ""} \xB7 Case and packet quantities recorded separately` }] } : r);
 }
 
 // src/traceability/automaticPaneer.ts
@@ -1001,27 +1001,27 @@ function paneerBagQueue(state, lotId, ingredientId) {
   const bags = numberedBags(row.storageBags || []).map((b) => ({ number: b.number, id: b.id, weightKg: b.weightKg, batchCodes: codes(b.batchCode), checkId }));
   return [floor, ...bags.sort((a, b) => a.number - b.number)];
 }
-function nextSequence(rounds, lotId) {
-  return Math.max(0, ...rounds.filter((r) => r.milkLotId === lotId).flatMap((r) => [r.paneerAutomaticTrace?.sequence || 0, ...(r.paneerBagCorrections || []).map((c) => c.sequence)])) + 1;
+function nextSequence(rounds2, lotId) {
+  return Math.max(0, ...rounds2.filter((r) => r.milkLotId === lotId).flatMap((r) => [r.paneerAutomaticTrace?.sequence || 0, ...(r.paneerBagCorrections || []).map((c) => c.sequence)])) + 1;
 }
-function paneerBagSequence(rounds, lotId) {
-  return nextSequence(rounds, lotId) - 1;
+function paneerBagSequence(rounds2, lotId) {
+  return nextSequence(rounds2, lotId) - 1;
 }
-function changedIssues(rounds, lotId) {
-  return rounds.filter((r) => r.milkLotId === lotId && r.paneerAutomaticTrace && latestPaneerIngredientIssue(r)?.id !== r.paneerAutomaticTrace.recipeIssueId).map((r) => latestPaneerIngredientIssue(r)?.id || "missing-issue");
+function changedIssues(rounds2, lotId) {
+  return rounds2.filter((r) => r.milkLotId === lotId && r.paneerAutomaticTrace && latestPaneerIngredientIssue(r)?.id !== r.paneerAutomaticTrace.recipeIssueId).map((r) => latestPaneerIngredientIssue(r)?.id || "missing-issue");
 }
-function latestCursor(rounds, lotId, ingredientId) {
+function latestCursor(rounds2, lotId, ingredientId) {
   const events = [];
   let order = 0;
-  for (const round of rounds) {
+  for (const round of rounds2) {
     if (round.milkLotId !== lotId) continue;
-    const trace = round.paneerAutomaticTrace, line = trace?.ingredients.find((x) => x.id === ingredientId);
-    if (trace && line?.cursorAfter) events.push({ at: trace.recordedAt, sequence: trace.sequence, order: order++, cursor: line.cursorAfter, issueId: trace.recipeIssueId });
+    const trace2 = round.paneerAutomaticTrace, line = trace2?.ingredients.find((x) => x.id === ingredientId);
+    if (trace2 && line?.cursorAfter) events.push({ at: trace2.recordedAt, sequence: trace2.sequence, order: order++, cursor: line.cursorAfter, issueId: trace2.recipeIssueId });
     for (const change of round.paneerBagCorrections || []) if (change.ingredientId === ingredientId) events.push({ at: change.recordedAt, sequence: change.sequence, order: order++, cursor: { bagNumber: change.source.number, remainingKg: change.remainingKg, acknowledgedIssueIds: change.acknowledgedIssueIds } });
   }
   const event = last(events.sort((a, b) => a.sequence - b.sequence || a.order - b.order));
-  const amendment = event && changedIssues(rounds, lotId).some((id) => !event.cursor.acknowledgedIssueIds?.includes(id));
-  return event ? { ...event.cursor, remainingKg: amendment ? null : event.cursor.remainingKg } : rounds.some((r) => r.milkLotId === lotId && r.paneerAutomaticTrace?.ingredients.some((i) => i.id === ingredientId)) || changedIssues(rounds, lotId).length ? { bagNumber: 0, remainingKg: null } : void 0;
+  const amendment = event && changedIssues(rounds2, lotId).some((id) => !event.cursor.acknowledgedIssueIds?.includes(id));
+  return event ? { ...event.cursor, remainingKg: amendment ? null : event.cursor.remainingKg } : rounds2.some((r) => r.milkLotId === lotId && r.paneerAutomaticTrace?.ingredients.some((i) => i.id === ingredientId)) || changedIssues(rounds2, lotId).length ? { bagNumber: 0, remainingKg: null } : void 0;
 }
 function allocatePaneerIngredient(line, queue, cursor) {
   const result = { ...line, allocations: [], warnings: [] };
@@ -1069,26 +1069,26 @@ function allocatePaneerIngredient(line, queue, cursor) {
   if (result.cursorAfter && cursor?.acknowledgedIssueIds) result.cursorAfter.acknowledgedIssueIds = cursor.acknowledgedIssueIds;
   return result;
 }
-function captureAutomaticPaneer(round, rounds, state, actor, at) {
+function captureAutomaticPaneer(round, rounds2, state, actor, at) {
   if (round.paneerAutomaticTrace || !["D", "C/S"].includes(round.type) || round.status !== "in_production" || !round.vat) return round;
   const issue = latestPaneerIngredientIssue(round);
   if (!issue) return round;
   const productionDate = round.traceabilityProductionDate || state.lots[round.milkLotId]?.value.productionDate || "";
   const code = safeCode(state.prefixes[round.type]?.value || agreedPrefixes[round.type], productionDate, round.shiftNumber, round.roundNumber);
-  const ingredients = issue.lines.map((line) => allocatePaneerIngredient(line, paneerBagQueue(state, round.milkLotId, line.id), latestCursor(rounds, round.milkLotId, line.id)));
-  const trace = { version: 1, sequence: nextSequence(rounds, round.milkLotId), recordedAt: at, recordedBy: actor, productionDate, code: code.code, recipeIssueId: issue.id, milkLitres: issue.milkLitres, paneerType: issue.paneerType, ingredients };
-  return { ...round, traceabilityProductionDate: productionDate || void 0, paneerAutomaticTrace: trace, historyEvents: [...round.historyEvents || [], { id: `paneer-trace-${issue.id}`, type: "paneer_traceability_captured", stage: "Paneer Traceability Captured", occurredAt: at, recordedBy: actor, source: "workflow", details: `Automatic recipe-based bag estimate \xB7 ${code.code || "Code pending"} \xB7 ${ingredients.map((i) => `${i.name}: ${i.allocations.map((a) => "Bag " + a.source.number + " " + a.source.batchCodes.join("/")).join(" \u2192 ") || "source pending"}`).join(" \xB7 ")}` }] };
+  const ingredients = issue.lines.map((line) => allocatePaneerIngredient(line, paneerBagQueue(state, round.milkLotId, line.id), latestCursor(rounds2, round.milkLotId, line.id)));
+  const trace2 = { version: 1, sequence: nextSequence(rounds2, round.milkLotId), recordedAt: at, recordedBy: actor, productionDate, code: code.code, recipeIssueId: issue.id, milkLitres: issue.milkLitres, paneerType: issue.paneerType, ingredients };
+  return { ...round, traceabilityProductionDate: productionDate || void 0, paneerAutomaticTrace: trace2, historyEvents: [...round.historyEvents || [], { id: `paneer-trace-${issue.id}`, type: "paneer_traceability_captured", stage: "Paneer Traceability Captured", occurredAt: at, recordedBy: actor, source: "workflow", details: `Automatic recipe-based bag estimate \xB7 ${code.code || "Code pending"} \xB7 ${ingredients.map((i) => `${i.name}: ${i.allocations.map((a) => "Bag " + a.source.number + " " + a.source.batchCodes.join("/")).join(" \u2192 ") || "source pending"}`).join(" \xB7 ")}` }] };
 }
-function correctPaneerBag(rounds, state, request, actor, at) {
-  const duplicate = rounds.flatMap((r) => (r.paneerBagCorrections || []).map((event2) => ({ roundId: r.id, event: event2 }))).find((e) => e.event.id === request.id);
+function correctPaneerBag(rounds2, state, request, actor, at) {
+  const duplicate = rounds2.flatMap((r) => (r.paneerBagCorrections || []).map((event2) => ({ roundId: r.id, event: event2 }))).find((e) => e.event.id === request.id);
   if (duplicate) {
     const e = duplicate.event;
     if (duplicate.roundId !== request.roundId || e.ingredientId !== request.ingredientId || e.source.number !== request.bagNumber || e.previousSource?.number !== (request.duringRound ? request.previousBagNumber : void 0) || e.remainingKg !== request.remainingKg || e.duringRound !== request.duringRound || e.reason !== request.reason.trim() || e.recordedBy !== actor) throw Error("This correction reference was already used for a different change.");
-    return rounds;
+    return rounds2;
   }
-  const round = rounds.find((r) => r.id === request.roundId);
+  const round = rounds2.find((r) => r.id === request.roundId);
   if (!round?.paneerAutomaticTrace) throw Error("Select a round recorded with automatic paneer traceability.");
-  if (request.expectedSequence !== void 0 && paneerBagSequence(rounds, round.milkLotId) !== request.expectedSequence) throw Error("Production or another bag correction has progressed. Reopen this form and check the weighed balance again.");
+  if (request.expectedSequence !== void 0 && paneerBagSequence(rounds2, round.milkLotId) !== request.expectedSequence) throw Error("Production or another bag correction has progressed. Reopen this form and check the weighed balance again.");
   if (!request.reason.trim()) throw Error("Enter a reason for correcting the physical bag.");
   const queue = paneerBagQueue(state, round.milkLotId, request.ingredientId), source = queue.find((b) => b.number === request.bagNumber);
   if (!source || !source.batchCodes.length) throw Error("Record the bag and its batch code in the Ingredient checklist first.");
@@ -1097,8 +1097,8 @@ function correctPaneerBag(rounds, state, request, actor, at) {
   if (request.remainingKg !== null && (!Number.isFinite(request.remainingKg) || request.remainingKg < 0)) throw Error("Enter a valid zero or positive remaining weight.");
   const previousSource = request.duringRound ? queue.find((b) => b.number === request.previousBagNumber) : void 0;
   if (request.duringRound && (!previousSource || !previousSource.batchCodes.length)) throw Error("Choose the previous bag used during this round.");
-  const event = { id: request.id, sequence: nextSequence(rounds, round.milkLotId), acknowledgedIssueIds: request.remainingKg === null ? void 0 : changedIssues(rounds, round.milkLotId), warnings: request.remainingKg !== null && source.weightKg !== null && request.remainingKg > source.weightKg ? ["Weighed remaining amount exceeds the checklist bag weight; owner review required."] : [], ingredientId: request.ingredientId, source: structuredClone(source), previousSource: previousSource ? structuredClone(previousSource) : void 0, remainingKg: request.remainingKg, duringRound: request.duringRound, recordedAt: at, recordedBy: actor, reason: request.reason.trim() };
-  return rounds.map((r) => r.id !== round.id ? r : { ...r, paneerBagCorrections: [...r.paneerBagCorrections || [], event], historyEvents: [...r.historyEvents || [], { id: request.id, type: "paneer_bag_corrected", stage: "Ingredient Bag Corrected", occurredAt: at, recordedBy: actor, source: "workflow", details: `${request.ingredientId}: Bag ${request.bagNumber} \xB7 ${source.batchCodes.join(", ")} \xB7 ${request.remainingKg === null ? "remaining weight unknown" : request.remainingKg + " kg remaining"} \xB7 ${event.reason}` }] });
+  const event = { id: request.id, sequence: nextSequence(rounds2, round.milkLotId), acknowledgedIssueIds: request.remainingKg === null ? void 0 : changedIssues(rounds2, round.milkLotId), warnings: request.remainingKg !== null && source.weightKg !== null && request.remainingKg > source.weightKg ? ["Weighed remaining amount exceeds the checklist bag weight; owner review required."] : [], ingredientId: request.ingredientId, source: structuredClone(source), previousSource: previousSource ? structuredClone(previousSource) : void 0, remainingKg: request.remainingKg, duringRound: request.duringRound, recordedAt: at, recordedBy: actor, reason: request.reason.trim() };
+  return rounds2.map((r) => r.id !== round.id ? r : { ...r, paneerBagCorrections: [...r.paneerBagCorrections || [], event], historyEvents: [...r.historyEvents || [], { id: request.id, type: "paneer_bag_corrected", stage: "Ingredient Bag Corrected", occurredAt: at, recordedBy: actor, source: "workflow", details: `${request.ingredientId}: Bag ${request.bagNumber} \xB7 ${source.batchCodes.join(", ")} \xB7 ${request.remainingKg === null ? "remaining weight unknown" : request.remainingKg + " kg remaining"} \xB7 ${event.reason}` }] });
 }
 
 // src/traceability/paneerJourney.ts
@@ -1143,22 +1143,22 @@ var retentionCrateCode = (lotCode) => `RS-${lotCode}`;
 function cuttingStorageDefaults(lotCode, previous) {
   return { ...emptyRoundTrace().cutting, ...previous, scrambleLocation: previous?.scrambleLocation || "Container", sampleLocation: previous?.sampleLocation || "Container", sampleCrateCode: previous?.sampleCrateCode || retentionCrateCode(lotCode) };
 }
-function retentionSamples(rounds, lot, state) {
-  return rounds.filter((r) => r.milkLotId === lot.id && ["D", "C/S"].includes(r.type)).flatMap((r) => {
+function retentionSamples(rounds2, lot, state) {
+  return rounds2.filter((r) => r.milkLotId === lot.id && ["D", "C/S"].includes(r.type)).flatMap((r) => {
     const details = r.paneerCuttingDetails || state.rounds[r.id]?.value.cutting;
     if (!details || details.samplePieces == null || !Number.isSafeInteger(details.samplePieces) || details.samplePieces <= 0) return [];
     const value = { roundId: r.id, lotId: lot.id, lotCode: lot.lotCode, shift: r.shiftNumber, round: r.roundNumber, pieces: details.samplePieces, batchCode: retentionPacketBatchCode(r, lot, state), crateCode: details.sampleCrateCode || retentionCrateCode(lot.lotCode), recordedLocation: details.sampleLocation || "Not recorded" };
     return [{ ...value, fingerprint: JSON.stringify(value) }];
   });
 }
-function retentionStorage(rounds, lot, state) {
-  const samples = retentionSamples(rounds, lot, state), transfers = Object.values(state.retentionTransfers || {}).filter((t) => t.lotId === lot.id);
+function retentionStorage(rounds2, lot, state) {
+  const samples = retentionSamples(rounds2, lot, state), transfers = Object.values(state.retentionTransfers || {}).filter((t) => t.lotId === lot.id);
   const moved = new Set(transfers.flatMap((t) => effectiveTransferSamples(t).map((s) => s.fingerprint)));
   const rows = samples.map((s) => ({ ...s, location: moved.has(s.fingerprint) ? "Coldroom" : s.recordedLocation, changedAfterMove: transfers.some((t) => effectiveTransferSamples(t).some((old) => old.roundId === s.roundId && old.fingerprint !== s.fingerprint)) && !moved.has(s.fingerprint) }));
   const pending = rows.filter((s) => s.location === "Container");
   return { crateCode: transfers[0]?.crateCode || samples[0]?.crateCode || retentionCrateCode(lot.lotCode), rows, pending, transfers, unconfirmedPieces: rows.filter((s) => !["Container", "Coldroom"].includes(s.location)).reduce((n, s) => n + s.pieces, 0), containerPieces: pending.reduce((n, s) => n + s.pieces, 0), coldroomPieces: rows.filter((s) => s.location === "Coldroom").reduce((n, s) => n + s.pieces, 0), fingerprint: JSON.stringify(pending.map((s) => s.fingerprint).sort()) };
 }
-function transferRetentionSamples(state, request, rounds, lots, actor, at) {
+function transferRetentionSamples(state, request, rounds2, lots, actor, at) {
   const previous = state.retentionTransfers?.[request.id];
   if (previous) {
     if (previous.lotId !== request.lotId || JSON.stringify(previous.samples.map((s) => s.fingerprint).sort()) !== request.expectedSamples || previous.recordedBy !== actor) throw Error("This transfer reference already belongs to a different transfer.");
@@ -1167,7 +1167,7 @@ function transferRetentionSamples(state, request, rounds, lots, actor, at) {
   const lot = lots.find((l) => l.id === request.lotId);
   if (!lot) throw Error("Milk lot not found.");
   if (!lot.productionClosed) throw Error("Close milk production before moving its retention samples into the Coldroom case.");
-  const info = retentionStorage(rounds, lot, state);
+  const info = retentionStorage(rounds2, lot, state);
   if (!info.pending.length) throw Error("No recorded retention samples are awaiting transfer.");
   if (info.fingerprint !== request.expectedSamples) throw Error("Retention samples changed. Reopen the transfer and check the listed samples.");
   if (info.pending.some((s) => s.changedAfterMove)) throw Error("A sample record changed after an earlier transfer. Owner review is needed before recording another movement of that sample.");
@@ -1175,7 +1175,7 @@ function transferRetentionSamples(state, request, rounds, lots, actor, at) {
   const entry = { id: request.id, lotId: lot.id, crateCode: info.crateCode, from: "Container", to: "Coldroom", packaging: "Case", samples: info.pending.map(({ location, changedAfterMove, ...sample }) => sample), recordedAt: at, recordedBy: actor };
   return { ...state, retentionTransfers: { ...state.retentionTransfers, [entry.id]: entry } };
 }
-function reviewRetentionTransfer(state, request, rounds, lots, actor, role, at) {
+function reviewRetentionTransfer(state, request, rounds2, lots, actor, role, at) {
   if (!["owner", "admin"].includes(role)) throw Error("Only owner/admin can review a corrected retention transfer.");
   if (request.reason.trim().length < 5) throw Error("Enter a reason and confirm the physical case contents.");
   const entry = state.retentionTransfers?.[request.id];
@@ -1184,7 +1184,7 @@ function reviewRetentionTransfer(state, request, rounds, lots, actor, role, at) 
   if (JSON.stringify(before) !== request.expectedSamples) throw Error("This transfer changed. Reopen it before reviewing.");
   const lot = lots.find((l) => l.id === entry.lotId);
   if (!lot) throw Error("Milk lot not found.");
-  const roundIds = new Set(entry.samples.map((s) => s.roundId)), after = retentionSamples(rounds, lot, state).filter((s) => roundIds.has(s.roundId));
+  const roundIds = new Set(entry.samples.map((s) => s.roundId)), after = retentionSamples(rounds2, lot, state).filter((s) => roundIds.has(s.roundId));
   if (JSON.stringify(before) === JSON.stringify(after)) return state;
   const correction = { at, by: actor, reason: request.reason.trim(), before: structuredClone(before), after: structuredClone(after) };
   return { ...state, retentionTransfers: { ...state.retentionTransfers, [entry.id]: { ...entry, reviews: [...entry.reviews || [], correction] } } };
@@ -1215,16 +1215,16 @@ function changedRecordedCuttingFields(before, after) {
   if (before.samplePieces !== null && before.samplePieces !== after.samplePieces) changes.push("sample pieces");
   return changes;
 }
-function savePaneerAfterCutting(rounds, state, lots, request, actor, role, at) {
+function savePaneerAfterCutting(rounds2, state, lots, request, actor, role, at) {
   if (!request.id || !actor.trim()) throw Error("A save reference and recorder are required.");
   const requestKey = JSON.stringify(request);
-  const prior = rounds.find((r) => r.paneerCuttingHistory?.some((h) => h.id === request.id));
+  const prior = rounds2.find((r) => r.paneerCuttingHistory?.some((h) => h.id === request.id));
   if (prior) {
     const snapshot = prior.paneerCuttingHistory.find((h) => h.id === request.id);
     if (prior.id !== request.roundId || snapshot.requestKey !== requestKey || snapshot.recordedBy !== actor) throw Error("This save reference belongs to a different cutting record.");
-    return rounds;
+    return rounds2;
   }
-  const round = rounds.find((r) => r.id === request.roundId);
+  const round = rounds2.find((r) => r.id === request.roundId);
   if (!round) throw Error("Round not found.");
   if (!canRecordAfterCutting(round)) throw Error("Save block weights and cutting first.");
   if (afterCuttingFingerprint(round, state) !== request.expectedFingerprint) throw Error("Cutting details or block weights changed. Reopen After cutting before saving.");
@@ -1240,7 +1240,7 @@ function savePaneerAfterCutting(rounds, state, lots, request, actor, role, at) {
   const decision = cuttingSaveDecision(details, request.acknowledged, "after_cutting");
   if (!decision.canSave) throw Error("Complete the after-cutting details or explicitly leave the listed items pending.");
   details.pendingAcknowledged = decision.missing.length > 0 && request.acknowledged;
-  const sequence = Math.max(0, ...rounds.flatMap((r) => (r.paneerCuttingHistory || []).map((h) => h.sequence || 0))) + 1;
+  const sequence = Math.max(0, ...rounds2.flatMap((r) => (r.paneerCuttingHistory || []).map((h) => h.sequence || 0))) + 1;
   const event = {
     id: request.id,
     type: "cutting_details_recorded",
@@ -1251,7 +1251,7 @@ function savePaneerAfterCutting(rounds, state, lots, request, actor, role, at) {
     details: `Trays ${details.trayNumbers?.join(", ") || "pending"} \xB7 Scramble ${details.scrambleKg ?? "pending"} kg (${details.scrambleLocation}) \xB7 Samples ${details.samplePieces ?? "pending"} pieces \xB7 Packet ${details.samplePacketBatchCode || "pending"}${changes.length ? ` \xB7 Corrected ${changes.join(", ")}: ${request.reason.trim()}` : ""}${decision.missing.length ? ` \xB7 Left pending: ${decision.missing.join("; ")}` : ""}`
   };
   const next = capturePaneerCutting({ ...round, paneerCuttingDetails: details, historyEvents: [...round.historyEvents || [], event] }, { ...event, sequence, phase: "after_cutting", requestKey, previousDetails: changes.length ? before : void 0, correctionReason: changes.length ? request.reason.trim() : void 0 });
-  return rounds.map((r) => r.id === round.id ? next : r);
+  return rounds2.map((r) => r.id === round.id ? next : r);
 }
 
 // src/traceability/server/response.ts
@@ -1259,7 +1259,76 @@ function compactCommittedReply(reply, before, readKeys) {
   if (!reply?.ok || reply.replayed !== false || !Array.isArray(reply.rows)) return reply;
   const versions = new Map(before.map((row) => [row.key, row.version]));
   const inScope = readKeys ? new Set(readKeys) : null;
-  return { ...reply, versions: reply.rows.map(({ key, version }) => ({ key, version })), rows: reply.rows.filter((row) => (!inScope || inScope.has(row.key)) && (!versions.has(row.key) || typeof row.version !== "number" || row.version !== versions.get(row.key))) };
+  return { ...reply, versions: reply.versions || reply.rows.map(({ key, version }) => ({ key, version })), rows: reply.rows.filter((row) => (!inScope || inScope.has(row.key)) && (!versions.has(row.key) || typeof row.version !== "number" || row.version !== versions.get(row.key))) };
+}
+
+// src/traceability/server/commit.ts
+var same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+function changedRecords(before, after) {
+  const old = new Map(before.map((x) => [x.id, x])), next = new Map(after.map((x) => [x.id, x]));
+  if (old.size !== before.length || next.size !== after.length) throw Error("Duplicate source record IDs. Review before saving.");
+  if (before.some((x) => !next.has(x.id))) throw Error("Record deletion requires reviewed maintenance.");
+  return after.filter((x) => !same(old.get(x.id), x)).map((x) => ({ id: x.id, before: old.get(x.id) || null, after: x }));
+}
+var rounds = "vejoy_productionRounds";
+var trace = "vejoy_traceability";
+var milk = "vejoy_milkLots";
+var stock = "vejoy_finishedStock";
+function traceReadKeysV2(command) {
+  const p = command.payload || {};
+  switch (command.kind) {
+    case "activity":
+      return p.updates?.status === "in_production" ? [rounds, trace] : [rounds];
+    case "trays":
+      return [rounds];
+    case "after_cutting":
+      return [rounds, trace, milk];
+    case "bag":
+      return [rounds, trace];
+    case "save":
+      return p.kind === "prefixes" ? [trace] : p.kind === "lots" ? [trace, milk] : [trace, rounds];
+    case "readiness":
+    case "checklist":
+      return [trace, milk];
+    case "assemble":
+      return [trace, rounds, milk, stock, "vejoy_productionShifts"];
+    case "cancel_assembly":
+    case "return":
+      return [trace, stock];
+    case "link_assembly":
+      return [trace, stock, rounds, milk];
+    case "pan111":
+      return [trace, "vejoy_intermediateLots", rounds, milk];
+    case "retention_transfer":
+    case "retention_review":
+      return [trace, rounds, milk];
+    case "intermediate_packing":
+      return [trace, "vejoy_intermediateLots", rounds, milk, stock];
+    default:
+      return ["vejoy_distributionHandovers", stock, "vejoy_intermediateLots", milk, rounds, trace];
+  }
+}
+function prepareTraceCommit(before, after, command, versions) {
+  const version = (key) => ({ key, mode: "version", version: versions.find((x) => x.key === key)?.version ?? null });
+  const readKeys = traceReadKeysV2(command), p = command.payload || {};
+  const target = before.vejoy_productionRounds.find((x) => x.id === p.roundId);
+  const record = (key, id, value) => ({ key, mode: "record", id, value: value ?? null });
+  let expected = readKeys.map(version);
+  const precise = command.kind === "trays" || command.kind === "after_cutting" || command.kind === "activity" && p.updates?.status !== "in_production";
+  if (precise) {
+    if (!target) throw Error("Round not found.");
+    expected = [record(rounds, target.id, target)];
+    const sequences = command.kind === "after_cutting" || command.kind === "activity" && ["cut", "clingwrapped"].includes(p.event?.type) && p.updates?.paneerCuttingDetails;
+    if (sequences) expected.push({ key: rounds, mode: "cut_sequence", value: Math.max(0, ...before.vejoy_productionRounds.flatMap((x) => (x.paneerCuttingHistory || []).map((h) => h.sequence || 0))) });
+    if (command.kind === "after_cutting") expected.push(version(trace), record(milk, target.milkLotId, before.vejoy_milkLots.find((x) => x.id === target.milkLotId)));
+  }
+  const changes = {};
+  for (const key of readKeys) {
+    if (key === "vejoy_productionShifts" || same(before[key], after[key])) continue;
+    if (key === trace) changes[key] = { value: after[key] };
+    else changes[key] = { records: changedRecords(before[key] || [], after[key] || []) };
+  }
+  return { expected, changes };
 }
 
 // src/traceability/server/commands.ts
@@ -1268,7 +1337,7 @@ var traceReadKeys = (kind) => kind === "activity" ? ["vejoy_productionRounds", "
 function prepareTraceCommand(d, request, actor, role, at) {
   if (!["owner", "admin", "staff"].includes(role)) throw Error("Approved production access required.");
   if (!request.id || request.id.length > 120) throw Error("A save reference is required.");
-  const p = request.payload || {}, s = d.vejoy_traceability || emptyTraceState, r = d.vejoy_productionRounds, l = d.vejoy_milkLots, stock = d.vejoy_finishedStock;
+  const p = request.payload || {}, s = d.vejoy_traceability || emptyTraceState, r = d.vejoy_productionRounds, l = d.vejoy_milkLots, stock2 = d.vejoy_finishedStock;
   const next = { ...d };
   let result = null;
   const owner = () => {
@@ -1314,25 +1383,25 @@ function prepareTraceCommand(d, request, actor, role, at) {
       next.vejoy_traceability = recordReadiness(s, p.lotId, p.ingredientId, p.draft, p.revision, p.checkId, actor, role, at, request.id);
       break;
     case "assemble": {
-      const a = assembleMixedCaseStock(s, stock, p, r, lotsWithRecordedProductionStart(l, d.vejoy_productionShifts || []), actor, at);
+      const a = assembleMixedCaseStock(s, stock2, p, r, lotsWithRecordedProductionStart(l, d.vejoy_productionShifts || []), actor, at);
       next.vejoy_traceability = a.state;
       next.vejoy_finishedStock = a.stock;
       break;
     }
     case "cancel_assembly": {
-      const a = cancelMixedCaseStock(s, stock, p.id, p.reason, actor, role, at);
+      const a = cancelMixedCaseStock(s, stock2, p.id, p.reason, actor, role, at);
       next.vejoy_traceability = a.state;
       next.vejoy_finishedStock = a.stock;
       break;
     }
     case "link_assembly": {
-      const a = linkExistingMixedCaseStock(s, stock, p.id, r, l, actor, role, at);
+      const a = linkExistingMixedCaseStock(s, stock2, p.id, r, l, actor, role, at);
       next.vejoy_traceability = a.state;
       next.vejoy_finishedStock = a.stock;
       break;
     }
     case "return": {
-      const a = returnMixedCaseStock(s, stock, p, actor, role, at);
+      const a = returnMixedCaseStock(s, stock2, p, actor, role, at);
       next.vejoy_traceability = a.state;
       next.vejoy_finishedStock = a.stock;
       break;
@@ -1371,7 +1440,7 @@ function prepareTraceCommand(d, request, actor, role, at) {
       const pack = { ...labels, sku: p.sku, cases: p.cases, loose: p.loosePackets, packingRunId: "pk-" + request.id, recordedBy: actor, recordedAt: at, lastSaveOperationId: request.id, ...definition.packMode === "weight_only" ? { weightKg: kg3 } : definition.packMode === "weight_loose" ? { caseWeightKg: p.caseWeightKg, looseWeightKg: p.looseWeightKg } : {} };
       next.vejoy_productionRounds = r.map((x) => x.id !== round.id ? x : { ...x, status: balance <= 0 ? "packed" : x.status, packedSkus: [...x.packedSkus || [], pack], remainingBalance: balance, intermediateBalance: balance, historyEvents: [...x.historyEvents || [], { id: request.id, type: "packing_recorded", stage: "Packing Recorded", occurredAt: at, recordedBy: actor, source: "workflow", details: `${p.sku} \xB7 ${p.cases} cases + ${p.loosePackets} loose \xB7 ${kg3} kg` }] });
       next.vejoy_intermediateLots = d.vejoy_intermediateLots.map((x) => x.id !== source.id ? x : { ...x, currentQuantity: balance, status: balance <= 0 ? "consumed" : "available" });
-      next.vejoy_finishedStock = [...stock, { ...pack, id: "fs-" + request.id, productName: definition.productName, loosePackets: p.loosePackets, totalPackets: definition.packMode === "units" ? p.cases * (definition.unitsPerCase || 0) + p.loosePackets : 0, storageLocation: "Dairy Container (Finished Stock)", status: "awaiting_handover", createdAt: at, sourceBatchCodes: [source.sourceBatchCode] }];
+      next.vejoy_finishedStock = [...stock2, { ...pack, id: "fs-" + request.id, productName: definition.productName, loosePackets: p.loosePackets, totalPackets: definition.packMode === "units" ? p.cases * (definition.unitsPerCase || 0) + p.loosePackets : 0, storageLocation: "Dairy Container (Finished Stock)", status: "awaiting_handover", createdAt: at, sourceBatchCodes: [source.sourceBatchCode] }];
       break;
     }
     case "activity": {
@@ -1410,6 +1479,8 @@ function prepareTraceCommand(d, request, actor, role, at) {
 export {
   compactCommittedReply,
   prepareTraceCommand,
+  prepareTraceCommit,
   traceKeys,
-  traceReadKeys
+  traceReadKeys,
+  traceReadKeysV2
 };

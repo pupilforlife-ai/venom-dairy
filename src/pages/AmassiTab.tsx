@@ -1,3 +1,4 @@
+import {useRef as useSaveOperationRef} from 'react';
 import { useEffect, useState } from 'react';
 import { Clock, Plus, Thermometer } from 'lucide-react';
 import { useApp } from '../store/AppContext';
@@ -73,6 +74,7 @@ function formatTime(totalSeconds: number) {
 }
 
 export default function AmassiTab({ selectedMilkLotId, canForceStage }: { selectedMilkLotId: string; canForceStage: boolean }) {
+  const pendingSaveHandlers = useSaveOperationRef(new Set<string>());
   const {
     productionRounds,
     productionShifts,
@@ -138,7 +140,11 @@ export default function AmassiTab({ selectedMilkLotId, canForceStage }: { select
     return () => clearInterval(interval);
   }, [amassiRounds]);
 
-  const handleCreateShift = () => {
+  const handleCreateShift = async () => {
+    if (pendingSaveHandlers.current.has('handleCreateShift')) return;
+    pendingSaveHandlers.current.add('handleCreateShift');
+    try {
+    try {
     if (!newShift.milkLotId || !newShift.team.trim()) {
       showToast('error', 'Select a milk lot and enter the Amassi team');
       return;
@@ -149,7 +155,7 @@ export default function AmassiTab({ selectedMilkLotId, canForceStage }: { select
       showToast('error', `Production for milk lot ${milkLot.lotCode} is closed`);
       return;
     }
-    const created = addProductionShift({
+    const created = await addProductionShift({
       milkLotId: milkLot.id,
       milkLotCode: milkLot.lotCode,
       shiftNumber: newShift.shiftNumber,
@@ -164,9 +170,17 @@ export default function AmassiTab({ selectedMilkLotId, canForceStage }: { select
     showToast('success', `Amassi Shift ${newShift.shiftNumber} created`);
     setShowNewShiftModal(false);
     setNewShift({ milkLotId: selectedMilkLotId, shiftNumber: 1, team: '', startedAt: new Date().toISOString().slice(0, 16) });
+
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
+
+    } finally { pendingSaveHandlers.current.delete('handleCreateShift'); }
   };
 
-  const handleCreateRound = () => {
+  const handleCreateRound = async () => {
+    if (pendingSaveHandlers.current.has('handleCreateRound')) return;
+    pendingSaveHandlers.current.add('handleCreateRound');
+    try {
+    try {
     if (!newRound.shiftId || newRound.plannedInput <= 0) {
       showToast('error', 'Select a shift and enter a valid milk quantity');
       return;
@@ -179,7 +193,7 @@ export default function AmassiTab({ selectedMilkLotId, canForceStage }: { select
       return;
     }
 
-    addProductionRound({
+    await addProductionRound({
       milkLotId: shift.milkLotId,
       milkLotCode: shift.milkLotCode,
       shiftId: shift.id,
@@ -200,9 +214,17 @@ export default function AmassiTab({ selectedMilkLotId, canForceStage }: { select
     showToast('success', `Amassi round created: ${roundCode({ shiftNumber: shift.shiftNumber, roundNumber: newRound.roundNumber })}`);
     setShowNewRoundModal(false);
     setNewRound({ shiftId: '', roundNumber: 1, plannedInput: 500, milkTemperature: 4, amassiType: 'BM', team: '' });
+
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
+
+    } finally { pendingSaveHandlers.current.delete('handleCreateRound'); }
   };
 
-  const handleStageChange = (roundId: string, nextStage: AmassiStage) => {
+  const handleStageChange = async (roundId: string, nextStage: AmassiStage) => {
+    if (pendingSaveHandlers.current.has('handleStageChange')) return;
+    pendingSaveHandlers.current.add('handleStageChange');
+    try {
+    try {
     if (!canForceStage) return;
     const round = amassiRounds.find(item => item.id === roundId);
     if (!round || round.status === nextStage) return;
@@ -220,14 +242,18 @@ export default function AmassiTab({ selectedMilkLotId, canForceStage }: { select
     }
     const updates: any = { status: nextStage };
     if (nextStage === 'incubation') updates.amassiIncubationStartedAt = round.amassiIncubationStartedAt || new Date().toISOString();
-    updateProductionRound(roundId, updates);
+    await updateProductionRound(roundId, updates);
     showToast('success', `${roundCode(round)} moved to ${stageLabels[nextStage]}`);
+
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
+
+    } finally { pendingSaveHandlers.current.delete('handleStageChange'); }
   };
 
-  const advance = (round: any, nextStage: AmassiStage) => {
+  const advance = async (round: any, nextStage: AmassiStage) => {
     const updates: any = { status: nextStage };
     if (nextStage === 'incubation') updates.amassiIncubationStartedAt = new Date().toISOString();
-    updateProductionRound(round.id, updates);
+    await updateProductionRound(round.id, updates);
     showToast('success', `${roundCode(round)} moved to ${stageLabels[nextStage]}`);
   };
 
@@ -238,7 +264,11 @@ export default function AmassiTab({ selectedMilkLotId, canForceStage }: { select
     setShowPhModal(true);
   };
 
-  const handleRecordPh = () => {
+  const handleRecordPh = async () => {
+    if (pendingSaveHandlers.current.has('handleRecordPh')) return;
+    pendingSaveHandlers.current.add('handleRecordPh');
+    try {
+    try {
     if (!phRoundId || phInput <= 0 || phInput > 14) {
       showToast('error', 'Enter a valid pH reading between 0 and 14');
       return;
@@ -250,26 +280,30 @@ export default function AmassiTab({ selectedMilkLotId, canForceStage }: { select
       return;
     }
     if (phCheckpoint === 'before_freezing') {
-      updateProductionRound(round.id, { amassiPhBeforeFreezing: phInput, status: 'blast_freezing' });
+      await updateProductionRound(round.id, { amassiPhBeforeFreezing: phInput, status: 'blast_freezing' });
       showToast('success', `pH before freezing recorded: ${phInput.toFixed(2)}`);
     } else {
-      updateProductionRound(round.id, { amassiFinalPh: phInput, status: 'stored_in_chiller' });
+      await updateProductionRound(round.id, { amassiFinalPh: phInput, status: 'stored_in_chiller' });
       showToast('success', `Final pH recorded: ${phInput.toFixed(2)} · Stored in Chiller`);
     }
     setShowPhModal(false);
     setPhRoundId(null);
     setPhInput(0);
+
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
+
+    } finally { pendingSaveHandlers.current.delete('handleRecordPh'); }
   };
 
   const getAction = (round: any) => {
     const stage = round.status as AmassiStage;
     if (stage === 'scheduled') {
-      return <div className="flex flex-wrap gap-1"><button onClick={() => advance(round, 'vat2')} className="rounded bg-indigo-500 px-2 py-1 text-xs font-medium text-white">Start VAT 2</button><button onClick={() => advance(round, 'vat3')} className="rounded bg-indigo-600 px-2 py-1 text-xs font-medium text-white">Start VAT 3</button></div>;
+      return <div className="flex flex-wrap gap-1"><button onClick={async () => { try { await advance(round, 'vat2'); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="rounded bg-indigo-500 px-2 py-1 text-xs font-medium text-white">Start VAT 2</button><button onClick={async () => { try { await advance(round, 'vat3'); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="rounded bg-indigo-600 px-2 py-1 text-xs font-medium text-white">Start VAT 3</button></div>;
     }
-    if (stage === 'vat2' || stage === 'vat3') return <button onClick={() => advance(round, 'heating')} className="rounded bg-orange-500 px-2 py-1 text-xs font-medium text-white">Start Heating</button>;
-    if (stage === 'heating') return <button onClick={() => advance(round, 'cooling')} className="rounded bg-cyan-500 px-2 py-1 text-xs font-medium text-white">Start Cooling</button>;
-    if (stage === 'cooling') return <button onClick={() => advance(round, 'culture_added')} className="rounded bg-purple-500 px-2 py-1 text-xs font-medium text-white">Add Culture</button>;
-    if (stage === 'culture_added') return <button onClick={() => advance(round, 'bottling')} className="rounded bg-pink-500 px-2 py-1 text-xs font-medium text-white">Start Bottling</button>;
+    if (stage === 'vat2' || stage === 'vat3') return <button onClick={async () => { try { await advance(round, 'heating'); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="rounded bg-orange-500 px-2 py-1 text-xs font-medium text-white">Start Heating</button>;
+    if (stage === 'heating') return <button onClick={async () => { try { await advance(round, 'cooling'); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="rounded bg-cyan-500 px-2 py-1 text-xs font-medium text-white">Start Cooling</button>;
+    if (stage === 'cooling') return <button onClick={async () => { try { await advance(round, 'culture_added'); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="rounded bg-purple-500 px-2 py-1 text-xs font-medium text-white">Add Culture</button>;
+    if (stage === 'culture_added') return <button onClick={async () => { try { await advance(round, 'bottling'); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="rounded bg-pink-500 px-2 py-1 text-xs font-medium text-white">Start Bottling</button>;
     if (stage === 'bottling') return <button onClick={() => { setSelectedRound(round.id); setPackSku('AMASSI 1.8L'); setPackBottles(0); setShowPackModal(true); }} className="rounded bg-amber-500 px-2 py-1 text-xs font-medium text-white">Record Bottles & Incubate</button>;
     if (stage === 'incubation') {
       const remaining = timers[round.id] ?? INCUBATION_SECONDS;
@@ -279,7 +313,11 @@ export default function AmassiTab({ selectedMilkLotId, canForceStage }: { select
     return null;
   };
 
-  const handleRecordBottlesAndIncubate = () => {
+  const handleRecordBottlesAndIncubate = async () => {
+    if (pendingSaveHandlers.current.has('handleRecordBottlesAndIncubate')) return;
+    pendingSaveHandlers.current.add('handleRecordBottlesAndIncubate');
+    try {
+    try {
     if (!selectedRound || packBottles <= 0) {
       showToast('error', 'Enter a valid number of bottles');
       return;
@@ -295,10 +333,14 @@ export default function AmassiTab({ selectedMilkLotId, canForceStage }: { select
     const packed = index >= 0
       ? existing.map((item, itemIndex) => itemIndex === index ? { ...item, bottles: item.bottles + packBottles } : item)
       : [...existing, { sku: packSku, bottles: packBottles }];
-    updateProductionRound(round.id, { amassiPacked: packed, status: 'incubation', amassiIncubationStartedAt: new Date().toISOString() });
+    await updateProductionRound(round.id, { amassiPacked: packed, status: 'incubation', amassiIncubationStartedAt: new Date().toISOString() });
     showToast('success', `Recorded ${packBottles} bottles as ${packSku} · 9-hour incubation started`);
     setShowPackModal(false);
     setPackBottles(0);
+
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
+
+    } finally { pendingSaveHandlers.current.delete('handleRecordBottlesAndIncubate'); }
   };
 
   const openCreamModal = (roundId: string) => {
@@ -307,7 +349,11 @@ export default function AmassiTab({ selectedMilkLotId, canForceStage }: { select
     setShowCreamModal(true);
   };
 
-  const handleRecordCream = () => {
+  const handleRecordCream = async () => {
+    if (pendingSaveHandlers.current.has('handleRecordCream')) return;
+    pendingSaveHandlers.current.add('handleRecordCream');
+    try {
+    try {
     if (!creamRoundId) return;
     const round = amassiRounds.find(item => item.id === creamRoundId);
     if (!round) return;
@@ -317,13 +363,13 @@ export default function AmassiTab({ selectedMilkLotId, canForceStage }: { select
       return;
     }
 
-    updateProductionRound(round.id, {
+    await updateProductionRound(round.id, {
       creamRecovered: totalWeight,
       creamRecoveredAt: new Date().toISOString(),
       creamRecoveredBy: creamForm.recordedBy,
     });
 
-    addIntermediateLot({
+    await addIntermediateLot({
       lotCode: `CREAM-${round.milkLotCode}-S${round.shiftNumber}-R${round.roundNumber}`,
       productId: 'cream',
       productName: 'Recovered Cream (from Amassi)',
@@ -345,6 +391,10 @@ export default function AmassiTab({ selectedMilkLotId, canForceStage }: { select
     setShowCreamModal(false);
     setCreamRoundId(null);
     setCreamForm({ numberOfBuckets: 0, bucketWeights: [], recordedBy: '' });
+
+    } catch (error) { showToast('error', error instanceof Error ? error.message : 'Save was not confirmed. Keep the form open and retry.'); }
+
+    } finally { pendingSaveHandlers.current.delete('handleRecordCream'); }
   };
 
   return (
@@ -377,10 +427,10 @@ export default function AmassiTab({ selectedMilkLotId, canForceStage }: { select
                       const packed = round.amassiPacked || [];
                       return <tr key={round.id} className="align-middle hover:bg-slate-50/50">
                         <td className="px-3 py-3"><div className="inline-flex rounded-lg border border-slate-200 bg-white px-2 py-1 font-mono text-sm font-bold text-slate-900">{roundCode(round)}</div><div className="mt-1 text-xs text-slate-500">{round.milkLotCode}</div></td>
-                        <td className="px-3 py-3"><input type="number" min="1" value={round.actualInput || round.plannedInput} onChange={event => { const quantity = Math.max(1, Number(event.target.value) || 1); updateProductionRound(round.id, { plannedInput: quantity, actualInput: quantity }); }} className="w-28 rounded-lg border border-slate-200 px-2 py-1.5 text-sm" /> <span className="text-xs text-slate-500">L</span></td>
-                        <td className="px-3 py-3"><div className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1.5"><Thermometer className="h-3.5 w-3.5 text-cyan-600" /><input type="number" step="0.1" value={round.startingTemperature ?? ''} onChange={event => updateProductionRound(round.id, { startingTemperature: Number(event.target.value) || 0 })} className="w-16 border-0 p-0 text-sm outline-none" />°C</div></td>
+                        <td className="px-3 py-3"><input type="number" min="1" value={round.actualInput || round.plannedInput} onChange={async event => {try { const quantity = Math.max(1, Number(event.target.value) || 1); await updateProductionRound(round.id, { plannedInput: quantity, actualInput: quantity }); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); }}} className="w-28 rounded-lg border border-slate-200 px-2 py-1.5 text-sm" /> <span className="text-xs text-slate-500">L</span></td>
+                        <td className="px-3 py-3"><div className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1.5"><Thermometer className="h-3.5 w-3.5 text-cyan-600" /><input type="number" step="0.1" value={round.startingTemperature ?? ''} onChange={async event => { try { await updateProductionRound(round.id, { startingTemperature: Number(event.target.value) || 0 }); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="w-16 border-0 p-0 text-sm outline-none" />°C</div></td>
                         <td className="px-3 py-3"><div><span className="inline-flex rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 font-bold text-slate-700">{round.amassiType || '—'}</span>{round.creamRecovered !== undefined && <div className="mt-1 inline-flex rounded-lg border border-amber-200 bg-amber-50 px-2 py-1 text-[10px] font-semibold text-amber-700">Cream {round.creamRecovered.toFixed(2)} kg</div>}{round.status !== 'scheduled' && round.creamRecovered === undefined && <button onClick={() => openCreamModal(round.id)} className="mt-1 flex w-fit items-center rounded border border-amber-200 bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-700 hover:bg-amber-100">+ Cream</button>}</div></td>
-                        <td className="min-w-[370px] px-3 py-3"><div className="flex flex-wrap items-center gap-2">{canForceStage ? <select value={round.status} onChange={event => handleStageChange(round.id, event.target.value as AmassiStage)} className="w-48 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm font-semibold text-slate-700">{stageOptions.map(stage => <option key={stage} value={stage}>{stageLabels[stage]}</option>)}</select> : <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold text-white ${stageColors[round.status as AmassiStage] || 'bg-slate-400'}`}>{stageLabels[round.status as AmassiStage] || round.status}</span>}{round.status === 'incubation' && <span className="text-xs text-slate-500">at 27°C</span>}{getAction(round)}</div></td>
+                        <td className="min-w-[370px] px-3 py-3"><div className="flex flex-wrap items-center gap-2">{canForceStage ? <select value={round.status} onChange={async event => { try { await handleStageChange(round.id, event.target.value as AmassiStage); } catch(error) { showToast('error',error instanceof Error?error.message:'Save was not confirmed.'); } }} className="w-48 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm font-semibold text-slate-700">{stageOptions.map(stage => <option key={stage} value={stage}>{stageLabels[stage]}</option>)}</select> : <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold text-white ${stageColors[round.status as AmassiStage] || 'bg-slate-400'}`}>{stageLabels[round.status as AmassiStage] || round.status}</span>}{round.status === 'incubation' && <span className="text-xs text-slate-500">at 27°C</span>}{getAction(round)}</div></td>
                         <td className="px-3 py-3"><span className={`inline-flex rounded-lg border px-2 py-1 font-semibold ${round.amassiPhBeforeFreezing !== undefined ? 'border-blue-200 bg-blue-50 text-blue-700' : 'border-slate-200 bg-slate-50 text-slate-400'}`}>{round.amassiPhBeforeFreezing !== undefined ? round.amassiPhBeforeFreezing.toFixed(2) : '—'}</span></td>
                         <td className="px-3 py-3"><span className={`inline-flex rounded-lg border px-2 py-1 font-semibold ${round.amassiFinalPh !== undefined ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-slate-200 bg-slate-50 text-slate-400'}`}>{round.amassiFinalPh !== undefined ? round.amassiFinalPh.toFixed(2) : '—'}</span></td>
                         <td className="min-w-[260px] px-3 py-3"><div className="space-y-1">{packed.length > 0 ? packed.map(item => <div key={item.sku} className="inline-flex rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-700">{item.sku}: {item.bottles} bottles</div>) : <span className="text-slate-400">—</span>}</div></td>
