@@ -9,6 +9,7 @@ import { allocateTraysFifo, getCombinedPackingEligibleBatches, type FifoTrayAllo
 import { initialHcpCrumbingState, getHcpCrumbingForm, hcpRecipeReady, buildHcpDraftUpdates, buildHcpCompletionUpdates, type HcpCrumbingForm, type HcpBalanceDisposition } from '../lib/hcpCrumbing';
 import { CrumbingIngredientBalances } from '../components/CrumbingIngredientBalances';
 import { appendCoatingBalance, getCreamCheeseUsage, type CoatingBalanceRecord } from '../lib/crumbingIngredientBalances';
+import { isAvailableSppSource } from '../lib/sppSources';
 
 type CrumbingStatus = 
   | 'scheduled'
@@ -592,13 +593,7 @@ export default function CrumbingTab({ crumbingBatches, setCrumbingBatches, selec
   const getAvailableSources = (type: CrumbingType) => {
     if (type === 'SPP') {
       // Paneer rounds cut as SPP pieces stay tied to the active milk lot.
-      return productionRounds.filter(r =>
-        r.milkLotId === selectedMilkLotId &&
-        (r.type === 'C/S' || r.type === 'D') &&
-        r.cuttingType === 'SPP pieces' &&
-        r.status === 'cut' &&
-        getSppAvailableWeight(r) > 0.01
-      );
+      return productionRounds.filter(r => isAvailableSppSource(r, selectedMilkLotId, getSppAvailableWeight(r)));
     } else if (type === 'JP') {
       // PAN111 from intermediate lots
       return [...intermediateLots.filter(lot =>
